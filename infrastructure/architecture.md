@@ -188,3 +188,4 @@ The labs stop short of these on purpose. Each is a good drill question.
 - **Observability:** traces per turn, SLOs with burn-rate alerts, cost per conversation on a dashboard.
 - **Model endpoint privacy:** private endpoints to the model service, and the residency decision in an ADR signed by the privacy officer.
 - **Disaster recovery:** backups are on; a tested restore and a second region are not.
+- **TLS between services:** inside the cluster the services talk plain HTTP behind default-deny network policies. Each service turns on TLS when `TLS_CERT_FILE` and `TLS_KEY_FILE` are set (clients check it against `TLS_CA_FILE`); in production, mount certificates from cert-manager or let a service mesh add mutual TLS.

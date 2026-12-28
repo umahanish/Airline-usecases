@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import ssl
 import sys
 import time
 import urllib.error
@@ -114,11 +116,34 @@ def serve(router: Router, port: int, name: str) -> None:
 
     # Containers listen on all their interfaces; the network policies decide who may connect.
     httpd = ThreadingHTTPServer(("0.0.0.0", port), RequestHandler)
-    log("listening", service=name, port=port)
+    tls = server_tls()
+    if tls is not None:
+        httpd.socket = tls.wrap_socket(httpd.socket, server_side=True)
+    log("listening", service=name, port=port, tls=tls is not None)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         sys.exit(0)
+
+
+def server_tls() -> ssl.SSLContext | None:
+    """TLS for a service, when TLS_CERT_FILE and TLS_KEY_FILE are set (see k8s/README.md).
+
+    On a laptop the services talk plain HTTP inside a private Docker network. In a cloud
+    cluster, mount a certificate and set both variables, or let a service mesh add mutual TLS.
+    """
+    cert, key = os.environ.get("TLS_CERT_FILE"), os.environ.get("TLS_KEY_FILE")
+    if not (cert and key):
+        return None
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(cert, key)
+    return ctx
+
+
+def client_tls() -> ssl.SSLContext:
+    """Verifies the services' certificates against TLS_CA_FILE, or the system roots if unset."""
+    return ssl.create_default_context(cafile=os.environ.get("TLS_CA_FILE") or None)
 
 
 def call(method: str, url: str, body: dict[str, Any] | None = None, timeout: float = 10.0) -> Any:
@@ -126,7 +151,7 @@ def call(method: str, url: str, body: dict[str, Any] | None = None, timeout: flo
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # internal service names only
+        with urllib.request.urlopen(req, timeout=timeout, context=client_tls() if url.startswith("https:") else None) as resp:
             return json.loads(resp.read() or b"null")
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode(errors="replace")[:300]

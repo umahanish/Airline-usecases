@@ -25,7 +25,9 @@ overlays/aws|azure|gcp/  managed Redis and PostgreSQL, the lake bucket, Claude o
 
 Every pod runs as a fixed non-root user with a read-only root filesystem, no privilege escalation,
 all capabilities dropped, the RuntimeDefault seccomp profile, requests and limits, and no service
-account token mounted. The namespace enforces the `restricted` Pod Security Standard. Check it:
+account token mounted. The namespace enforces the `restricted` Pod Security Standard. Services talk
+plain HTTP inside the namespace; set `TLS_CERT_FILE`, `TLS_KEY_FILE` and `TLS_CA_FILE` (and `https://`
+service URLs) to turn on TLS, as the gaps list in `architecture.md` says. Check it:
 
 ```bash
 kubectl kustomize overlays/kind | python ../tools/check_manifests.py

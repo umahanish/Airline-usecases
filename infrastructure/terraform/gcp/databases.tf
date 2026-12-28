@@ -54,6 +54,16 @@ resource "google_sql_database_instance" "postgres" {
       name  = "log_disconnections"
       value = "on"
     }
+
+    database_flags {
+      name  = "log_checkpoints"
+      value = "on"
+    }
+
+    database_flags {
+      name  = "log_lock_waits"
+      value = "on"
+    }
   }
 
   depends_on = [google_service_networking_connection.private_services, google_kms_crypto_key_iam_member.service_agents]

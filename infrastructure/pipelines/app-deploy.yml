@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with: {python-version: "3.12"}
-      - run: pip install --only-binary :all: --require-hashes --no-deps -r requirements.lock
+      - run: 'pip install --only-binary :all: --require-hashes --no-deps -r requirements.lock'
       - run: python -m unittest discover -s tests
   image:
     needs: test
