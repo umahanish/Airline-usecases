@@ -1,0 +1,69 @@
+# Scale the customer-facing and streaming services on CPU; keep at least one pod during node drains.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: virtual-agent
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: virtual-agent}
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 70}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: delay-service
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: delay-service}
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 70}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: llm-gateway
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: llm-gateway}
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 70}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: virtual-agent
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: virtual-agent}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: delay-service
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: delay-service}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: llm-gateway
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: llm-gateway}

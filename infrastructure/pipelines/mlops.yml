@@ -1,0 +1,55 @@
+# Pipeline 2 of 3: MLOps. Copy to .github/workflows/ in your fork to use it (lab 6 and lab 8).
+# 1. On every change to the model code: train on synthetic data in CI and run the evaluation gate.
+# 2. Weekly, on demand, or when the drift check says "act": train in the cluster, on the real lake,
+#    so the data never leaves the region. The job promotes only a model that passes its gate; a
+#    Tier 1 or 2 model waits for the "model-risk-review" environment, where a person approves.
+name: airline-ai-mlops
+on:
+  pull_request:
+    paths: ["infrastructure/app/airline_ai/**"]
+  schedule:
+    - cron: "0 3 * * 0"         # Sundays 03:00 UTC
+  workflow_dispatch:
+    inputs:
+      reason: {description: "why retrain (for example: drift check said act)", required: true}
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  gate-on-synthetic-data:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: infrastructure/app}}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - run: 'pip install --only-binary :all: --require-hashes --no-deps -r requirements.lock'
+      - name: Make the lake, train, run the gate
+        env: {DATA_DIR: /tmp/airline-ai}
+        run: |
+          python -m airline_ai.synth --scenario baseline
+          python -m airline_ai.synth --scenario new-runway
+          python -m airline_ai.train --model all          # exit code 1 if a gate fails
+      - name: The drift monitor must see the new runway
+        env: {DATA_DIR: /tmp/airline-ai}
+        run: |
+          python -m airline_ai.train --model delay --promote > /dev/null
+          set +e; python -m airline_ai.drift --model delay --scenario new-runway; code=$?; set -e
+          test "$code" = 2 || { echo "drift monitor missed a known shift"; exit 1; }
+  train-in-cluster:
+    if: github.event_name != 'pull_request'
+    needs: gate-on-synthetic-data
+    runs-on: ubuntu-latest
+    environment: cloud-ml          # the identity here may create Jobs in airline-ai, nothing else
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sign in to the cluster
+        run: echo "Sign in as in iac.yml for your cloud, then get the kubeconfig (terraform output kubeconfig_command)."
+      - name: Start the training job and wait for it
+        run: |
+          job="train-${GITHUB_RUN_ID}"
+          kubectl -n airline-ai create job "$job" --from=cronjob/model-training
+          kubectl -n airline-ai wait --for=condition=complete --timeout=30m "job/$job"
+          kubectl -n airline-ai logs "job/$job" | tee training.log
+      - uses: actions/upload-artifact@v7
+        with: {name: training-log, path: training.log}

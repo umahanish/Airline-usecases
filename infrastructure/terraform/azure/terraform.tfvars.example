@@ -1,0 +1,17 @@
+# Copy to terraform.tfvars (Git ignores it) and change the values.
+# Pass the database password separately, so it is in no file:  export TF_VAR_db_admin_password=...
+subscription_id = "00000000-0000-0000-0000-000000000000"
+location        = "qatarcentral"   # keeps data in Qatar; check each service is offered (residency.md)
+environment     = "dev"
+name            = "airline-ai"
+owner           = "student-01"
+
+api_authorized_cidrs   = ["203.0.113.10/32"]
+admin_group_object_ids = ["00000000-0000-0000-0000-000000000000"]
+
+# The Foundry resource with your Claude deployments (resource id), if you have one.
+foundry_account_id = ""
+
+monthly_budget_usd = 200
+budget_email       = "you@example.com"
+budget_start_date  = "2027-01-01T00:00:00Z"

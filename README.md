@@ -78,6 +78,13 @@ Across all 13 lines: 30 use cases in Wave 1, 26 in Wave 2 and 9 in Wave 3.
 | 16 | [Value vs feasibility and a first wave](docs/16-value-vs-feasibility.md) | Quadrant matrix (SVG) + wave timeline |
 | 17 | [Weekly case drill scenarios](docs/17-case-drills.md) | Drill table + practice loop |
 
+## Infrastructure setup
+
+The [infrastructure](infrastructure/README.md) folder builds the shared platform from section 14 as
+working code: the delay, no-show, virtual agent and recovery optimiser workloads on one platform,
+Docker Compose and Kubernetes files, Terraform for AWS, Azure and Google Cloud, three pipelines, and
+a setup page plus nine labs that run offline with no API key.
+
 ## How to read each page
 
 Each line of business page has the same parts, so you can compare them quickly:

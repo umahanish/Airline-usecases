@@ -1,0 +1,108 @@
+# The customer virtual agent with tool calls and claim triage (Tier 3: customer-facing GenAI).
+# Put sign-in and a web application firewall in front of it before customers use it (architecture.md).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: virtual-agent
+  labels:
+    app: virtual-agent
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: virtual-agent
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: virtual-agent
+        uses-redis: 'false'
+        uses-postgres: 'true'
+    spec:
+      serviceAccountName: virtual-agent
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: virtual-agent
+        image: airline-ai:local
+        imagePullPolicy: IfNotPresent
+        command:
+        - python
+        - -m
+        - airline_ai.agent
+        envFrom:
+        - configMapRef:
+            name: platform-config
+        - secretRef:
+            name: platform-secrets
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: '1'
+            memory: 768Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        - name: tmp
+          mountPath: /tmp
+        env:
+        - name: PORT
+          value: '8080'
+        ports:
+        - name: http
+          containerPort: 8080
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        livenessProbe:
+          tcpSocket:
+            port: http
+          periodSeconds: 20
+          failureThreshold: 3
+        startupProbe:
+          tcpSocket:
+            port: http
+          periodSeconds: 5
+          failureThreshold: 24
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: platform-data
+      - name: tmp
+        emptyDir:
+          sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: virtual-agent
+  labels:
+    app: virtual-agent
+spec:
+  selector:
+    app: virtual-agent
+  ports:
+  - name: http
+    port: 8080
+    targetPort: http

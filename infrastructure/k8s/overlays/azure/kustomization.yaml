@@ -1,0 +1,30 @@
+# AKS (terraform/azure): Azure Managed Redis, PostgreSQL Flexible Server, the lake container through
+# the Blob CSI driver, and Claude in Microsoft Foundry. Pods sign in with workload identity.
+# Before applying, replace every REPLACE_ with a value from `terraform output` (lab 8, step 5).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - lake-volume.yaml
+  - secret-store.yaml
+components:
+  - ../cloud-common
+images:
+  - name: airline-ai
+    newName: REPLACE_REGISTRY.azurecr.io/airline-ai/platform
+    newTag: set-by-the-pipeline
+patches:
+  - target: {kind: ConfigMap, name: platform-config}
+    patch: |-
+      - {op: replace, path: /data/LLM_PROVIDER, value: foundry}
+      - {op: add, path: /data/FOUNDRY_AUTH, value: entra}
+      - {op: add, path: /data/ANTHROPIC_FOUNDRY_RESOURCE, value: REPLACE_FOUNDRY_RESOURCE}
+      - {op: replace, path: /data/SMALL_MODEL, value: claude-haiku-5-5}
+      - {op: replace, path: /data/LARGE_MODEL, value: claude-opus-5-5}
+  # Workload identity: the gateway's pods get the gateway's managed identity, nothing else does.
+  - target: {kind: ServiceAccount, name: llm-gateway}
+    patch: |-
+      - {op: add, path: /metadata/annotations, value: {azure.workload.identity/client-id: REPLACE_GATEWAY_CLIENT_ID}}
+  - target: {kind: Deployment, name: llm-gateway}
+    patch: |-
+      - {op: add, path: /spec/template/metadata/labels/azure.workload.identity~1use, value: "true"}

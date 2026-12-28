@@ -1,0 +1,160 @@
+# Zero trust inside the namespace: nothing talks to anything unless a rule below allows it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Every pod may look up names (CoreDNS).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+# Pods labelled uses-redis / uses-postgres may reach those ports: in the cluster on kind, the managed
+# services in the cloud (6379 ElastiCache, 6378 Memorystore with TLS, 10000 Azure Managed Redis).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-redis-egress
+spec:
+  podSelector:
+    matchLabels:
+      uses-redis: "true"
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - {protocol: TCP, port: 6379}
+        - {protocol: TCP, port: 6378}
+        - {protocol: TCP, port: 10000}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-postgres-egress
+spec:
+  podSelector:
+    matchLabels:
+      uses-postgres: "true"
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - {protocol: TCP, port: 5432}
+---
+# The agent calls the gateway and the delay service; the optimiser calls the delay service;
+# the smoke test calls everything.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-callers
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [virtual-agent, recovery-optimiser, smoke-test]}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchExpressions:
+              - {key: app, operator: In, values: [llm-gateway, delay-service, recovery-optimiser, virtual-agent]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: delay-service-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: delay-service
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app, operator: In, values: [virtual-agent, recovery-optimiser, smoke-test]}
+      ports:
+        - {protocol: TCP, port: 8081}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: llm-gateway-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: llm-gateway
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app, operator: In, values: [virtual-agent, smoke-test]}
+      ports:
+        - {protocol: TCP, port: 8083}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: recovery-optimiser-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: recovery-optimiser
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: smoke-test
+      ports:
+        - {protocol: TCP, port: 8082}
+---
+# The agent takes customer traffic. On kind that is kubectl port-forward; in the cloud, the
+# load balancer or gateway in front of it (add its source range in the overlay).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: virtual-agent-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: virtual-agent
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: smoke-test
+      ports:
+        - {protocol: TCP, port: 8080}
+---
+# Only the gateway may leave the cluster on HTTPS: to the model endpoint (Bedrock, Vertex AI or
+# Foundry). Replace 0.0.0.0/0 with the private endpoint's range once you have one (architecture.md).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: llm-gateway-model-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: llm-gateway
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - {protocol: TCP, port: 443}

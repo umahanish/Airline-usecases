@@ -1,0 +1,11 @@
+# The lake and the model registry. On kind: a local disk. In the cloud overlays: the lake bucket,
+# mounted with the cloud's bucket CSI driver (ADR-06 in architecture.md).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: platform-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi

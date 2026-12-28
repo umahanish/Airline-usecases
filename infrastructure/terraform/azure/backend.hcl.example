@@ -1,0 +1,6 @@
+# Copy to backend.hcl (Git ignores it), fill in, then: terraform init -backend-config=backend.hcl
+resource_group_name  = "airline-ai-tfstate-rg"
+storage_account_name = "airlineaitfstate"
+container_name       = "tfstate"
+key                  = "airline-ai/dev/terraform.tfstate"
+use_azuread_auth     = true

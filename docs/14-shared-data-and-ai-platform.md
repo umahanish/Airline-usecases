@@ -47,6 +47,9 @@ flowchart TD
 - **Risk tiers:** Tier 1 safety-related (EASA and QCAA oversight, human always decides), Tier 2 people decisions and EU AI Act high-risk areas (bias tests, human review, logging), Tier 3 customer-facing GenAI (guardrails, disclosure), Tier 4 internal productivity.
 - **Privacy by design:** PDPPL and GDPR impact assessment for any personal data; data minimisation; retention limits on transcripts and images.
 - **Model risk review:** a small board (data, legal, security, the business owner) approves Tier 1 and 2 before go-live.
+**Built as working infrastructure:** the [infrastructure](../infrastructure/README.md) folder runs
+these layers with four first-wave workloads, on a laptop, on Kubernetes, and on AWS, Azure or Google Cloud.
+
 ## Interview angle
 
  explain drift with an airline example in under a minute. For instance, a no-show model trained before a new low-cost competitor entered the route, or a delay model after a new runway opened. Say which monitor fires first and what you do next.

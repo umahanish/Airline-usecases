@@ -1,0 +1,4 @@
+# Added on top of requirements.txt for the cloud image (build arg CLOUD=1): Claude through Amazon
+# Bedrock, Google Vertex AI or Microsoft Foundry, with workload identity. Not needed on a laptop.
+anthropic[bedrock,vertex]==2.25.0
+azure-identity==1.27.1

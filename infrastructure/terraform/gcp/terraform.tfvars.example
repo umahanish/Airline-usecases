@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (Git ignores it) and change the values.
+# Pass the database password separately, so it is in no file:  export TF_VAR_db_password=...
+project_id  = "my-project-id"
+region      = "me-central1"   # Doha
+environment = "dev"
+name        = "airline-ai"
+owner       = "student-01"
+
+api_authorized_cidrs = ["203.0.113.10/32"]
+
+billing_account    = ""
+monthly_budget_usd = 200

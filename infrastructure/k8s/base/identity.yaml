@@ -1,0 +1,31 @@
+# One service account per workload, so each gets its own cloud identity in the overlays
+# (EKS Pod Identity, AKS workload identity, GKE Workload Identity Federation). No keys anywhere.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: delay-service
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: recovery-optimiser
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: llm-gateway
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: virtual-agent
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ml-jobs
+automountServiceAccountToken: false

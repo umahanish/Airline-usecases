@@ -1,0 +1,18 @@
+# Settings every service reads. Overlays change LLM_PROVIDER, the models and the cloud values.
+# Secrets (DATABASE_URL, REDIS_URL) are not here: they come from the Secret "platform-secrets",
+# created by kubectl on kind (lab 7) and by External Secrets from the cloud vault (lab 8).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-config
+data:
+  DATA_DIR: /data
+  DELAY_URL: http://delay-service:8081
+  OPTIMISER_URL: http://recovery-optimiser:8082
+  GATEWAY_URL: http://llm-gateway:8083
+  OLLAMA_URL: http://ollama:11434
+  LLM_PROVIDER: fake
+  SMALL_MODEL: llama3.2:3b
+  LARGE_MODEL: llama3.2:3b
+  TEAM_DAILY_TOKENS: "200000"
+  LLM_TIMEOUT_S: "120"

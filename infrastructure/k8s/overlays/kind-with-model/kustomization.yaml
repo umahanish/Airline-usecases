@@ -1,0 +1,7 @@
+# kind plus Ollama in the cluster, with the gateway switched to it (lab 7, part C).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../kind
+components:
+  - ../../components/local-model
