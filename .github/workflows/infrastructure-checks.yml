@@ -1,0 +1,77 @@
+# Checks the airline AI platform on every pull request that touches it. Nothing here signs in to a
+# cloud or applies anything: no cloud account, no API key, no cost.
+name: infrastructure-checks
+on:
+  pull_request:
+    paths: ["infrastructure/**", ".github/workflows/infrastructure-checks.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  TF_VERSION: "1.17.3"
+  KUSTOMIZE_VERSION: "v5.8.3"
+  KUBECONFORM_VERSION: "v0.8.0"
+  K8S_VERSION: "1.35.0"
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: infrastructure/app}}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+  compose-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: {run: {working-directory: infrastructure/app}}
+    steps:
+      - uses: actions/checkout@v7
+      - name: A throwaway database password for this run
+        run: |
+          cp .env.example .env
+          sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" .env
+      - name: Build and start the platform (offline model), wait until healthy
+        run: docker compose up --build -d --wait --wait-timeout 300
+      - name: Run the smoke test inside the platform network
+        run: docker compose run --rm smoke
+      - name: Show the logs if anything failed
+        if: failure()
+        run: docker compose logs
+      - name: Stop everything
+        if: always()
+        run: docker compose down -v
+  terraform:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        root: [aws, azure, gcp]
+    defaults: {run: {working-directory: "infrastructure/terraform/${{ matrix.root }}"}}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with: {terraform_version: "${{ env.TF_VERSION }}"}
+      - run: terraform fmt -check -diff
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+  kubernetes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install kustomize and kubeconform
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz" | tar xz
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar xz kubeconform
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - run: pip install pyyaml==6.0.3
+      - name: Render every overlay, check its schema and the platform rules
+        run: |
+          for o in kind kind-with-model aws azure gcp; do
+            echo "== $o"
+            kustomize build "infrastructure/k8s/overlays/$o" > "/tmp/$o.yaml"
+            kubeconform -strict -ignore-missing-schemas -summary -kubernetes-version "$K8S_VERSION" "/tmp/$o.yaml"
+            python3 infrastructure/tools/check_manifests.py "/tmp/$o.yaml"
+          done

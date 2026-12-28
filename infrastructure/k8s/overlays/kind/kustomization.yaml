@@ -1,0 +1,20 @@
+# The whole platform on a local kind cluster (lab 7). Free, and the rehearsal for the cloud.
+#   kind create cluster --name airline-ai --config kind-cluster.yaml
+#   kind load docker-image airline-ai:local --name airline-ai
+#   kubectl apply -k .
+# Add the local model with:  kubectl apply -k ../kind-with-model
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+components:
+  - ../../components/local-data
+patches:
+  # A laptop needs one pod of each, not two.
+  - target: {kind: Deployment, name: "delay-service|llm-gateway|virtual-agent"}
+    patch: |-
+      - {op: replace, path: /spec/replicas, value: 1}
+  - target: {kind: HorizontalPodAutoscaler}
+    patch: |-
+      - {op: replace, path: /spec/minReplicas, value: 1}
+      - {op: replace, path: /spec/maxReplicas, value: 2}

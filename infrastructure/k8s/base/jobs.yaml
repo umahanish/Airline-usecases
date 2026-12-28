@@ -1,0 +1,358 @@
+# Batch work. platform-init makes the lake and the first models (once). The no-show forecast runs
+# every hour; the drift check runs daily and fails (exit code 2) when it is time to act, which an
+# alert on failed jobs turns into a retraining run (lab 6). Training and the smoke test run on demand
+# (the MLOps pipeline starts training inside the cluster, so the data never leaves the region):
+#   kubectl -n airline-ai create job train-1 --from=cronjob/model-training
+#   kubectl -n airline-ai create job smoke --from=cronjob/smoke-test
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: platform-init
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: platform-init
+        uses-redis: 'false'
+        uses-postgres: 'false'
+    spec:
+      serviceAccountName: ml-jobs
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: platform-init
+        image: airline-ai:local
+        imagePullPolicy: IfNotPresent
+        command:
+        - python
+        - -m
+        - airline_ai.setup_data
+        envFrom:
+        - configMapRef:
+            name: platform-config
+        - secretRef:
+            name: platform-secrets
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: '2'
+            memory: 2Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: platform-data
+      - name: tmp
+        emptyDir:
+          sizeLimit: 256Mi
+      restartPolicy: Never
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: noshow-forecast
+spec:
+  schedule: 5 * * * *
+  timeZone: Asia/Qatar
+  suspend: false
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: noshow-forecast
+            uses-redis: 'true'
+            uses-postgres: 'true'
+        spec:
+          serviceAccountName: ml-jobs
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: noshow-forecast
+            image: airline-ai:local
+            imagePullPolicy: IfNotPresent
+            command:
+            - python
+            - -m
+            - airline_ai.noshow_batch
+            envFrom:
+            - configMapRef:
+                name: platform-config
+            - secretRef:
+                name: platform-secrets
+            resources:
+              requests:
+                cpu: 250m
+                memory: 512Mi
+              limits:
+                cpu: '2'
+                memory: 2Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+            volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          volumes:
+          - name: data
+            persistentVolumeClaim:
+              claimName: platform-data
+          - name: tmp
+            emptyDir:
+              sizeLimit: 256Mi
+          restartPolicy: Never
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: drift-check
+spec:
+  schedule: 30 2 * * *
+  timeZone: Asia/Qatar
+  suspend: false
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: drift-check
+            uses-redis: 'false'
+            uses-postgres: 'false'
+        spec:
+          serviceAccountName: ml-jobs
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: drift-check
+            image: airline-ai:local
+            imagePullPolicy: IfNotPresent
+            command:
+            - python
+            - -m
+            - airline_ai.drift
+            - --model
+            - delay
+            - --scenario
+            - baseline
+            envFrom:
+            - configMapRef:
+                name: platform-config
+            - secretRef:
+                name: platform-secrets
+            resources:
+              requests:
+                cpu: 250m
+                memory: 512Mi
+              limits:
+                cpu: '2'
+                memory: 2Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+            volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          volumes:
+          - name: data
+            persistentVolumeClaim:
+              claimName: platform-data
+          - name: tmp
+            emptyDir:
+              sizeLimit: 256Mi
+          restartPolicy: Never
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: model-training
+spec:
+  schedule: 0 3 * * 0
+  timeZone: Asia/Qatar
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: model-training
+            uses-redis: 'false'
+            uses-postgres: 'false'
+        spec:
+          serviceAccountName: ml-jobs
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: model-training
+            image: airline-ai:local
+            imagePullPolicy: IfNotPresent
+            command:
+            - python
+            - -m
+            - airline_ai.train
+            - --model
+            - all
+            - --promote
+            envFrom:
+            - configMapRef:
+                name: platform-config
+            - secretRef:
+                name: platform-secrets
+            resources:
+              requests:
+                cpu: 250m
+                memory: 512Mi
+              limits:
+                cpu: '2'
+                memory: 2Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+            volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          volumes:
+          - name: data
+            persistentVolumeClaim:
+              claimName: platform-data
+          - name: tmp
+            emptyDir:
+              sizeLimit: 256Mi
+          restartPolicy: Never
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: smoke-test
+spec:
+  schedule: 0 0 1 1 *
+  timeZone: Asia/Qatar
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: smoke-test
+            uses-redis: 'true'
+            uses-postgres: 'true'
+            smoke-test: 'true'
+        spec:
+          serviceAccountName: ml-jobs
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: smoke-test
+            image: airline-ai:local
+            imagePullPolicy: IfNotPresent
+            command:
+            - python
+            - smoke_test.py
+            envFrom:
+            - configMapRef:
+                name: platform-config
+            - secretRef:
+                name: platform-secrets
+            resources:
+              requests:
+                cpu: 250m
+                memory: 512Mi
+              limits:
+                cpu: '2'
+                memory: 2Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+            volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+            env:
+            - name: AGENT_URL
+              value: http://virtual-agent:8080
+          volumes:
+          - name: data
+            persistentVolumeClaim:
+              claimName: platform-data
+          - name: tmp
+            emptyDir:
+              sizeLimit: 256Mi
+          restartPolicy: Never

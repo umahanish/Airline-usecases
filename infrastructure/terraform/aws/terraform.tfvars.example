@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (Git ignores it) and change the values.
+region      = "me-central-1"   # UAE. AWS has no Qatar region: record the choice in an ADR (residency.md).
+environment = "dev"
+name        = "airline-ai"
+owner       = "student-01"
+
+# Empty list = private API endpoint only (use a VPN or bastion). For a class lab, your own IP.
+api_public_cidrs   = ["203.0.113.10/32"]
+cluster_admin_arns = ["arn:aws:iam::123456789012:role/Admin"]
+
+monthly_budget_usd = 200
+budget_email       = "you@example.com"

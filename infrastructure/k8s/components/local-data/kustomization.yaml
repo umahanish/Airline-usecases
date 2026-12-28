@@ -1,0 +1,7 @@
+# Redis and PostgreSQL inside the cluster, for kind. The cloud overlays use managed services instead.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - redis.yaml
+  - postgres.yaml
+  - network-policies.yaml

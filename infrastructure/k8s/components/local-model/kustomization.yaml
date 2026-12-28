@@ -1,0 +1,9 @@
+# Ollama in the cluster, and the gateway switched to it (lab 7, part C). Needs about 6 GB of memory.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - ollama.yaml
+patches:
+  - target: {kind: ConfigMap, name: platform-config}
+    patch: |-
+      - {op: replace, path: /data/LLM_PROVIDER, value: ollama}

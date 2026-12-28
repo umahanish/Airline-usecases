@@ -1,0 +1,67 @@
+# Pipeline 3 of 3: the application. Copy to .github/workflows/ in your fork to use it (lab 8).
+# Test, build one image, scan it, push it, pin its digest in the overlay, then deploy to dev and run
+# the smoke test in the cluster. Production deploys the same digest after a person approves.
+name: airline-ai-app
+on:
+  push:
+    branches: [main]
+    paths: ["infrastructure/app/**", "infrastructure/k8s/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: infrastructure/app}}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sign in to the cloud and its registry
+        run: echo "Sign in as in iac.yml, then docker login to the registry in terraform output image_repository."
+      - name: Build the cloud image (adds the Claude cloud clients)
+        run: docker build --build-arg CLOUD=1 -t "${{ vars.IMAGE_REPOSITORY }}:${GITHUB_SHA}" infrastructure/app
+      - name: Scan it; stop on fixable critical or high findings
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ vars.IMAGE_REPOSITORY }}:${{ github.sha }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+      - id: push
+        run: |
+          docker push "${{ vars.IMAGE_REPOSITORY }}:${GITHUB_SHA}"
+          echo "digest=$(docker inspect --format '{{index .RepoDigests 0}}' "${{ vars.IMAGE_REPOSITORY }}:${GITHUB_SHA}" | cut -d@ -f2)" >> "$GITHUB_OUTPUT"
+  deploy-dev:
+    needs: image
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pin the image by digest in the cloud overlay
+        working-directory: infrastructure/k8s/overlays/${{ vars.CLOUD }}
+        run: kustomize edit set image "airline-ai=${{ vars.IMAGE_REPOSITORY }}@${{ needs.image.outputs.digest }}"
+      - name: Check the manifests against the platform rules
+        run: kustomize build infrastructure/k8s/overlays/${{ vars.CLOUD }} | python3 infrastructure/tools/check_manifests.py -
+      - name: Deploy and run the smoke test in the cluster
+        run: |
+          kubectl apply -k infrastructure/k8s/overlays/${{ vars.CLOUD }}
+          kubectl -n airline-ai rollout status deploy --timeout=10m
+          kubectl -n airline-ai create job "smoke-${GITHUB_RUN_ID}" --from=cronjob/smoke-test
+          kubectl -n airline-ai wait --for=condition=complete --timeout=10m "job/smoke-${GITHUB_RUN_ID}"
+  deploy-prod:
+    needs: [image, deploy-dev]
+    runs-on: ubuntu-latest
+    environment: prod             # a person approves; the same digest that passed dev
+    steps:
+      - run: echo "As deploy-dev, against the prod cluster, with the digest ${{ needs.image.outputs.digest }}."

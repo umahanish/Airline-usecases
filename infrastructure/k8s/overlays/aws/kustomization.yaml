@@ -1,0 +1,24 @@
+# EKS (terraform/aws): ElastiCache, RDS PostgreSQL, the lake bucket through Mountpoint for S3, and
+# Claude on Amazon Bedrock. Pods sign in with EKS Pod Identity (terraform/aws/identity.tf): no keys.
+# Before applying, replace every REPLACE_ with a value from `terraform output` (lab 8, step 5).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - lake-volume.yaml
+  - secret-store.yaml
+components:
+  - ../cloud-common
+images:
+  - name: airline-ai
+    newName: REPLACE_ACCOUNT.dkr.ecr.me-central-1.amazonaws.com/airline-ai/platform
+    newTag: set-by-the-pipeline   # the app pipeline pins a digest here (pipelines/app-deploy.yml)
+patches:
+  - target: {kind: ConfigMap, name: platform-config}
+    patch: |-
+      - {op: replace, path: /data/LLM_PROVIDER, value: bedrock}
+      - {op: add, path: /data/AWS_REGION, value: me-central-1}
+      # Check both ids in the Bedrock console for your region before you apply. A global. id can be
+      # served outside the region: see residency.md before you send personal data to it.
+      - {op: replace, path: /data/SMALL_MODEL, value: anthropic.claude-haiku-5-5}
+      - {op: replace, path: /data/LARGE_MODEL, value: global.anthropic.claude-opus-5-6}

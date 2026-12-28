@@ -1,0 +1,12 @@
+# What every cloud overlay shares: the secrets come from the cloud vault through External Secrets,
+# and the data volume is the lake bucket (each overlay adds its own PersistentVolume).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - external-secret.yaml
+patches:
+  - target: {kind: PersistentVolumeClaim, name: platform-data}
+    patch: |-
+      - {op: replace, path: /spec/accessModes, value: [ReadWriteMany]}
+      - {op: add, path: /spec/storageClassName, value: ""}
+      - {op: add, path: /spec/volumeName, value: airline-ai-lake}

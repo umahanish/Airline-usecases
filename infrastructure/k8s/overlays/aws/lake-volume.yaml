@@ -1,0 +1,26 @@
+# The lake bucket as the /data volume, through the Mountpoint for Amazon S3 CSI driver (an EKS add-on).
+# With authenticationSource: pod, each pod uses its own role for S3, so the delay service can read
+# models but cannot write them; only the ML jobs can. Check the driver version you install supports
+# pod-level credentials with Pod Identity; if not, it falls back to one role for the driver (ADR-06).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: airline-ai-lake
+spec:
+  capacity: {storage: 1Ti}    # required by Kubernetes, ignored by S3
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: {namespace: airline-ai, name: platform-data}
+  mountOptions:
+    - allow-overwrite
+    - allow-delete
+    - uid=10001
+    - gid=10001
+    - region me-central-1
+  csi:
+    driver: s3.csi.aws.com
+    volumeHandle: airline-ai-lake
+    volumeAttributes:
+      bucketName: REPLACE_LAKE_BUCKET
+      authenticationSource: pod

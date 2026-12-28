@@ -1,0 +1,8 @@
+# The platform image. Pinned, so every build gets the same libraries (lab 5 checks them for CVEs).
+scikit-learn==1.8.0     # delay and no-show models
+scipy==1.18.1           # the recovery optimiser (linear_sum_assignment)
+numpy==2.5.5
+joblib==1.6.0           # model artefacts
+threadpoolctl==3.8.0
+redis==8.2.1            # event stream, online features, gateway budgets and cache
+psycopg[binary]==3.3.11 # claims, forecasts, audit events

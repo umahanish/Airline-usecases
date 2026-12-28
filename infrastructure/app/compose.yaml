@@ -1,0 +1,154 @@
+# The shared data and AI platform on your laptop, in one command (lab 1):
+#   cp .env.example .env        (then set POSTGRES_PASSWORD)
+#   docker compose up --build -d --wait
+#   docker compose run --rm smoke
+#
+#   flight-events ──► delay-service ──► predictions ──► recovery-optimiser (proposals)
+#                          │
+#   customer ──► virtual-agent ──► llm-gateway ──► fake model, or ollama (profile "model")
+#                          └──► claims, forecasts, audit (postgres)
+#
+# Networks: "backend" is internal (no internet; nothing outside Docker can reach it). Only the four
+# service APIs are published, on 127.0.0.1. Ollama sits on "models", which can reach the internet to
+# download a model; the gateway is the only service that talks to it.
+name: airline-ai
+
+x-app: &app
+  build: .
+  image: airline-ai:local
+  env_file: .env
+  environment: &app-env
+    DATA_DIR: /data
+    REDIS_URL: redis://redis:6379/0
+    DATABASE_URL: postgresql://airline:${POSTGRES_PASSWORD:?Copy .env.example to .env and set POSTGRES_PASSWORD (lab 1, step 1)}@postgres:5432/airline
+    DELAY_URL: http://delay-service:8081
+    OPTIMISER_URL: http://recovery-optimiser:8082
+    GATEWAY_URL: http://llm-gateway:8083
+    OLLAMA_URL: http://ollama:11434
+  volumes:
+    - platform-data:/data
+  networks: [backend]
+  restart: unless-stopped
+
+x-health: &health
+  interval: 5s
+  timeout: 4s
+  retries: 30
+
+services:
+  redis:
+    image: redis:8.2.1-alpine
+    command: ["redis-server", "--appendonly", "yes"]   # keep the stream across restarts
+    volumes: [redis-data:/data]
+    networks: [backend]
+    healthcheck: {<<: *health, test: ["CMD", "redis-cli", "ping"]}
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:18.1-alpine
+    environment:
+      POSTGRES_DB: airline
+      POSTGRES_USER: airline
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env and set POSTGRES_PASSWORD (lab 1, step 1)}
+    volumes: [postgres-data:/var/lib/postgresql]
+    networks: [backend]
+    healthcheck: {<<: *health, test: ["CMD", "pg_isready", "-U", "airline", "-d", "airline"]}
+    restart: unless-stopped
+
+  # One-off: the synthetic lake and the first models. Does nothing if they exist already.
+  init:
+    <<: *app
+    command: ["python", "-m", "airline_ai.setup_data"]
+    restart: "no"
+
+  delay-service:
+    <<: *app
+    command: ["python", "-m", "airline_ai.delay_service"]
+    depends_on:
+      init: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    ports: ["127.0.0.1:8081:8081"]
+    networks: [backend, edge]
+    healthcheck: {<<: *health, test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8081/health', timeout=3)"]}
+
+  recovery-optimiser:
+    <<: *app
+    command: ["python", "-m", "airline_ai.optimiser"]
+    depends_on:
+      init: {condition: service_completed_successfully}
+    ports: ["127.0.0.1:8082:8082"]
+    networks: [backend, edge]
+    healthcheck: {<<: *health, test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8082/health', timeout=3)"]}
+
+  llm-gateway:
+    <<: *app
+    command: ["python", "-m", "airline_ai.gateway"]
+    depends_on:
+      redis: {condition: service_healthy}
+      ollama: {condition: service_healthy, required: false}
+    ports: ["127.0.0.1:8083:8083"]
+    networks: [backend, edge, models]
+    healthcheck: {<<: *health, test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8083/health', timeout=3)"]}
+
+  virtual-agent:
+    <<: *app
+    command: ["python", "-m", "airline_ai.agent"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      llm-gateway: {condition: service_healthy}
+      delay-service: {condition: service_healthy}
+    ports: ["127.0.0.1:8080:8080"]
+    networks: [backend, edge]
+    healthcheck: {<<: *health, test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=3)"]}
+
+  # A local model for the gateway (lab 5):  docker compose --profile model up -d ollama
+  ollama:
+    image: ollama/ollama:0.13.5
+    profiles: [model]
+    volumes: [ollama-models:/root/.ollama]
+    networks: [models]
+    healthcheck: {<<: *health, test: ["CMD", "ollama", "list"]}
+    restart: unless-stopped
+
+  # --- tools and jobs: docker compose run --rm <name> ------------------------------------------
+  smoke:
+    <<: *app
+    profiles: [tools]
+    command: ["python", "smoke_test.py"]
+    restart: "no"
+
+  replay:
+    <<: *app
+    profiles: [tools]
+    command: ["python", "-m", "airline_ai.replay", "--disrupt", "6"]
+    restart: "no"
+
+  noshow-batch:
+    <<: *app
+    profiles: [tools]
+    command: ["python", "-m", "airline_ai.noshow_batch"]
+    restart: "no"
+
+  trainer:
+    <<: *app
+    profiles: [tools]
+    command: ["python", "-m", "airline_ai.train", "--model", "all", "--promote"]
+    restart: "no"
+
+  drift:
+    <<: *app
+    profiles: [tools]
+    command: ["python", "-m", "airline_ai.drift", "--model", "delay", "--scenario", "new-runway"]
+    restart: "no"
+
+networks:
+  backend:
+    internal: true
+  edge: {}
+  models: {}
+
+volumes:
+  platform-data: {}
+  redis-data: {}
+  postgres-data: {}
+  ollama-models: {}

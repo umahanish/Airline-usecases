@@ -1,0 +1,19 @@
+# The lake bucket as the /data volume, through the Cloud Storage FUSE CSI driver (a GKE add-on,
+# switched on in terraform/gcp/gke.tf). Each pod uses its own principal's rights on the bucket.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: airline-ai-lake
+spec:
+  capacity: {storage: 1Ti}
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: {namespace: airline-ai, name: platform-data}
+  mountOptions:
+    - implicit-dirs
+    - uid=10001
+    - gid=10001
+  csi:
+    driver: gcsfuse.csi.storage.gke.io
+    volumeHandle: REPLACE_LAKE_BUCKET

@@ -1,0 +1,28 @@
+# The lake container as the /data volume, through the Azure Blob CSI driver (blobfuse2), signed in
+# with the cluster's kubelet identity (terraform/azure/identity.tf gives it access to this one
+# account). Every pod on these nodes can then use the mount, so on Azure the separation between
+# services comes from the namespace and its policies, not from per-pod storage rights (ADR-06).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: airline-ai-lake
+spec:
+  capacity: {storage: 1Ti}
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: {namespace: airline-ai, name: platform-data}
+  mountOptions:
+    - -o uid=10001
+    - -o gid=10001
+    - -o allow_other
+  csi:
+    driver: blob.csi.azure.com
+    volumeHandle: airline-ai-lake
+    volumeAttributes:
+      protocol: fuse2
+      resourceGroup: REPLACE_RESOURCE_GROUP
+      storageAccount: REPLACE_LAKE_ACCOUNT
+      containerName: lake
+      AzureStorageAuthType: MSI
+      AzureStorageIdentityClientID: REPLACE_KUBELET_CLIENT_ID

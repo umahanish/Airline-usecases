@@ -1,0 +1,7 @@
+# One node is enough for the labs. kind's network plugin, kindnet, enforces NetworkPolicy through the
+# kube-network-policies project in recent kind releases. Lab 7, step 7 proves it on your machine:
+# if a blocked connection gets through, upgrade kind (the labs were written with kind v0.31.0).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane

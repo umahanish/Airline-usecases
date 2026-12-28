@@ -1,0 +1,23 @@
+# The platform's workloads, the same on every cluster. Overlays add what differs:
+#   overlays/kind   Redis and PostgreSQL in the cluster, a local image, optional Ollama (lab 7)
+#   overlays/aws    managed Redis and PostgreSQL, the lake bucket, Claude on Bedrock (lab 8)
+#   overlays/azure  the same on Azure, Claude in Microsoft Foundry
+#   overlays/gcp    the same on Google Cloud, Claude on Vertex AI
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: airline-ai
+resources:
+  - namespace.yaml
+  - config.yaml
+  - identity.yaml
+  - data.yaml
+  - delay-service.yaml
+  - recovery-optimiser.yaml
+  - llm-gateway.yaml
+  - virtual-agent.yaml
+  - jobs.yaml
+  - network-policies.yaml
+  - scaling.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: airline-ai-platform

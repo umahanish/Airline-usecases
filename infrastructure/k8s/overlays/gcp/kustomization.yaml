@@ -1,0 +1,39 @@
+# GKE (terraform/gcp): Memorystore for Redis, Cloud SQL for PostgreSQL, the lake bucket through the
+# Cloud Storage FUSE CSI driver, and Claude on Vertex AI. Each Kubernetes service account is its own
+# IAM principal (Workload Identity Federation for GKE): no keys, no annotations.
+# Before applying, replace every REPLACE_ with a value from `terraform output` (lab 8, step 5).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - lake-volume.yaml
+  - secret-store.yaml
+components:
+  - ../cloud-common
+images:
+  - name: airline-ai
+    newName: me-central1-docker.pkg.dev/REPLACE_PROJECT/airline-ai/platform
+    newTag: set-by-the-pipeline
+patches:
+  - target: {kind: ConfigMap, name: platform-config}
+    patch: |-
+      - {op: replace, path: /data/LLM_PROVIDER, value: vertex}
+      - {op: add, path: /data/VERTEX_PROJECT_ID, value: REPLACE_PROJECT}
+      # Claude 4.6 and later run on the global endpoint (or a multi-region): see residency.md.
+      - {op: add, path: /data/VERTEX_REGION, value: global}
+      - {op: replace, path: /data/SMALL_MODEL, value: claude-haiku-5-5}
+      - {op: replace, path: /data/LARGE_MODEL, value: claude-opus-5-6}
+  # Pods that mount the bucket need the FUSE sidecar, which GKE injects when this annotation is set.
+  - target: {kind: Deployment}
+    patch: |-
+      - {op: add, path: /spec/template/metadata/annotations, value: {gke-gcsfuse/volumes: "true"}}
+  - target: {kind: Job}
+    patch: |-
+      - {op: add, path: /spec/template/metadata/annotations, value: {gke-gcsfuse/volumes: "true"}}
+  - target: {kind: CronJob}
+    patch: |-
+      - {op: add, path: /spec/jobTemplate/spec/template/metadata/annotations, value: {gke-gcsfuse/volumes: "true"}}
+  # Memorystore's TLS certificate is signed by its own CA: give the pods that CA (REDIS_CA_PEM).
+  - target: {kind: ExternalSecret, name: platform-secrets}
+    patch: |-
+      - {op: add, path: /spec/data/-, value: {secretKey: REDIS_CA_PEM, remoteRef: {key: airline-ai-redis-ca}}}
