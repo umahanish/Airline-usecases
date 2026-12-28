@@ -26,9 +26,23 @@ resource "google_storage_bucket" "access_logs" {
   public_access_prevention    = "enforced"
   force_destroy               = !local.prod
 
+  # This bucket receives the access logs of the others; it does not log to itself.
+  versioning {
+    enabled = true
+  }
+
   lifecycle_rule {
     condition {
       age = 365
+    }
+    action {
+      type = "Delete"
+    }
+  }
+
+  lifecycle_rule {
+    condition {
+      days_since_noncurrent_time = 30
     }
     action {
       type = "Delete"

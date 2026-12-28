@@ -16,14 +16,14 @@ os.environ["LLM_PROVIDER"] = "fake"
 for var in ("REDIS_URL", "DATABASE_URL"):
     os.environ.pop(var, None)
 
-from airline_ai import agent as agent_mod  # noqa: E402
-from airline_ai import drift, gateway, noshow_batch, optimiser, synth, train  # noqa: E402
-from airline_ai.config import settings  # noqa: E402
-from airline_ai.delay_service import DelayService, build_router as delay_router  # noqa: E402
-from airline_ai.features import FLIGHT_FEATURES, vector  # noqa: E402
-from airline_ai.registry import Registry  # noqa: E402
-from airline_ai.retrieval import Index, load  # noqa: E402
-from airline_ai.store import MemoryDB, MemoryRedis  # noqa: E402
+from airline_ai import agent as agent_mod
+from airline_ai import drift, gateway, noshow_batch, optimiser, synth, train
+from airline_ai.config import settings
+from airline_ai.delay_service import DelayService, build_router as delay_router
+from airline_ai.features import FLIGHT_FEATURES, vector
+from airline_ai.registry import Registry
+from airline_ai.retrieval import Index, load
+from airline_ai.store import MemoryDB, MemoryRedis
 
 
 def setUpModule() -> None:

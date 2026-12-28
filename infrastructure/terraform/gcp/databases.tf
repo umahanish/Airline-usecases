@@ -44,6 +44,16 @@ resource "google_sql_database_instance" "postgres" {
       name  = "cloudsql.iam_authentication"
       value = "on"
     }
+
+    database_flags {
+      name  = "log_connections"
+      value = "on"
+    }
+
+    database_flags {
+      name  = "log_disconnections"
+      value = "on"
+    }
   }
 
   depends_on = [google_service_networking_connection.private_services, google_kms_crypto_key_iam_member.service_agents]

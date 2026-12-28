@@ -1,4 +1,7 @@
 # The platform image. Pinned, so every build gets the same libraries (lab 5 checks them for CVEs).
+# After changing a pin here or in requirements-cloud.txt, rebuild the hashed lock files the image installs:
+#   uv pip compile requirements.txt --generate-hashes --universal --python-version 3.12 -o requirements.lock
+#   uv pip compile requirements.txt requirements-cloud.txt --generate-hashes --universal --python-version 3.12 -o requirements-cloud.lock
 scikit-learn==1.8.0     # delay and no-show models
 scipy==1.18.1           # the recovery optimiser (linear_sum_assignment)
 numpy==2.5.5

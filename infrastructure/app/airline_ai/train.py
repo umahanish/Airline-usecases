@@ -54,7 +54,7 @@ def calibration_error(y: list[int], p: list[float], bins: int = 10) -> float:
     total, err = len(y), 0.0
     for b in range(bins):
         lo, hi = b / bins, (b + 1) / bins
-        idx = [i for i, v in enumerate(p) if lo <= v < hi or (b == bins - 1 and v == 1.0)]
+        idx = [i for i, v in enumerate(p) if lo <= v < hi or (b == bins - 1 and v >= 1.0)]
         if idx:
             err += len(idx) / total * abs(sum(p[i] for i in idx) / len(idx) - sum(y[i] for i in idx) / len(idx))
     return err

@@ -34,7 +34,8 @@ Windows (PowerShell):
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt pyyaml==6.0.3
+pip install --require-hashes --no-deps -r requirements.lock
+pip install pyyaml==6.0.3
 ```
 
 Mac/Linux:
@@ -42,8 +43,11 @@ Mac/Linux:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt pyyaml==6.0.3
+pip install --require-hashes --no-deps -r requirements.lock
+pip install pyyaml==6.0.3
 ```
+
+`requirements.lock` pins every package with a hash, so pip installs exactly what the course was tested with.
 
 **3. Run the unit tests.** They need no Docker and no model.
 

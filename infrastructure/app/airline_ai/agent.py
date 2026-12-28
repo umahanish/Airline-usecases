@@ -38,6 +38,7 @@ from .web import Router, call, log, serve
 DISCLOSURE = "You are chatting with an AI assistant. A person on our team can take over at any time."
 FLIGHT = re.compile(r"\bXX\d{3,5}\b", re.IGNORECASE)
 MIN_RETRIEVAL_SCORE = 1.5   # below this, the documents do not cover the question: hand off
+DOC_TAG = re.compile(r" ?\[doc:[^\]]{1,200}\]")  # a citation tag, removed from the reply
 URGENT = re.compile(r"overnight|hotel|wheelchair|medical|stranded", re.IGNORECASE)
 
 
@@ -197,7 +198,7 @@ class Agent:
         if out.get("blocked") or "HANDOFF" in text or not cited or not set(cited) <= set(revisions):
             self.on_handoff(turn, "I'm not sure our policies cover that exactly. I'm passing you to a colleague.")
             return
-        turn.reply = re.sub(r"\s*\[doc:[^\]]+\]", "", text).strip()
+        turn.reply = DOC_TAG.sub("", text).strip()
         turn.sources = [f"{c} (revision {revisions[c]})" for c in cited]
 
     def top_source(self, query: str) -> list[str]:
@@ -217,7 +218,7 @@ def build_router(agent: Agent) -> Router:
                 checks[name] = True
             except RuntimeError:
                 checks[name] = False
-        ok = all(v for v in checks.values())
+        ok = all(checks.values())
         return (200 if ok else 503), {"status": "ok" if ok else "degraded", **checks}
 
     @r.post("/chat")

@@ -72,7 +72,8 @@ class MemoryRedis:
 
     def scan_iter(self, match: str) -> list[str]:
         prefix = match.rstrip("*")
-        return [k for k in list(self.kv) if k.startswith(prefix)]
+        with self.lock:
+            return [k for k in self.kv.copy() if k.startswith(prefix)]
 
     def xadd(self, stream: str, fields: dict[str, str], **_options: Any) -> str:  # no length cap in memory
         with self.lock:

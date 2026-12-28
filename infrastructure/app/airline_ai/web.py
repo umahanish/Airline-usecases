@@ -98,15 +98,15 @@ def serve(router: Router, port: int, name: str) -> None:
                 status, payload = router.dispatch(method, self.path, body)
             except (KeyError, ValueError, TypeError) as exc:
                 status, payload = 400, {"error": f"{type(exc).__name__}: {exc}"}
-            except Exception as exc:  # noqa: BLE001 - a service must answer, not crash
+            except Exception as exc:  # a service must answer, not crash
                 log("error", service=name, path=self.path.split("?", 1)[0], error=type(exc).__name__)
                 status, payload = 500, {"error": "internal error"}
             self._send(status, payload)
 
-        def do_GET(self) -> None:  # noqa: N802 - the stdlib names it so
+        def do_GET(self) -> None:  # the stdlib names it so
             self._handle("GET")
 
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             self._handle("POST")
 
         def log_message(self, fmt: str, *args: Any) -> None:  # quiet: we log JSON ourselves
@@ -126,7 +126,7 @@ def call(method: str, url: str, body: dict[str, Any] | None = None, timeout: flo
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - internal service names only
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # internal service names only
             return json.loads(resp.read() or b"null")
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode(errors="replace")[:300]

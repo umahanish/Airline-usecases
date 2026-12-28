@@ -101,7 +101,7 @@ class DelayService:
     def consume_forever(self) -> None:
         try:
             self.redis.xgroup_create(EVENTS, GROUP, id="0", mkstream=True)
-        except Exception as exc:  # noqa: BLE001 - BUSYGROUP means the group exists already
+        except Exception as exc:  # BUSYGROUP means the group exists already
             if "BUSYGROUP" not in str(exc):
                 raise
         consumer = os.getenv("HOSTNAME", "scorer-1")  # each pod is its own consumer in the group
@@ -118,7 +118,7 @@ class DelayService:
                         self.handle_event(fields)
                         self.redis.xack(EVENTS, GROUP, entry_id)
                 self.consumer_ok = True
-            except Exception as exc:  # noqa: BLE001 - keep consuming after a Redis hiccup
+            except Exception as exc:  # keep consuming after a Redis hiccup
                 self.consumer_ok = False
                 log("consumer_error", error=type(exc).__name__, detail=str(exc)[:200])
                 time.sleep(2)
@@ -127,7 +127,7 @@ class DelayService:
         try:
             groups = self.redis.xinfo_groups(EVENTS)
             return next((int(g.get("lag") or 0) for g in groups if g["name"] == GROUP), None)
-        except Exception:  # noqa: BLE001 - no stream yet
+        except Exception:  # no stream yet
             return None
 
 

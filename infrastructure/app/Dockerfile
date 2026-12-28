@@ -7,9 +7,10 @@ ARG CLOUD=0
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 DATA_DIR=/data
 
 WORKDIR /app
-COPY requirements.txt requirements-cloud.txt ./
-RUN pip install --no-compile --only-binary :all: -r requirements.txt \
- && if [ "$CLOUD" = "1" ]; then pip install --no-compile --only-binary :all: -r requirements-cloud.txt; fi
+# The lock files pin every package, dependencies included, with hashes; pip refuses anything else.
+COPY requirements.lock requirements-cloud.lock ./
+RUN if [ "$CLOUD" = "1" ]; then lock=requirements-cloud.lock; else lock=requirements.lock; fi \
+ && pip install --no-compile --only-binary :all: --require-hashes --no-deps -r "$lock"
 
 COPY airline_ai/ airline_ai/
 COPY knowledge/ knowledge/

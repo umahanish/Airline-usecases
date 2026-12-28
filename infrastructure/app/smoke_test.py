@@ -29,10 +29,10 @@ def check(name: str, ok: bool, detail: str = "", fix: str = "") -> bool:
     return ok
 
 
-def step(name: str, fn, fix: str) -> object:  # noqa: ANN001
+def step(name: str, fn, fix: str) -> object:
     try:
         return fn()
-    except Exception as exc:  # noqa: BLE001 - report every failure the same way
+    except Exception as exc:  # report every failure the same way
         check(name, False, str(exc)[:200], fix)
         return None
 

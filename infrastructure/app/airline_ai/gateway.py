@@ -35,8 +35,9 @@ PROVIDERS = ("fake", "ollama", "bedrock", "vertex", "foundry")
 TEAMS = {"customer-support", "operations", "finance", "data-office"}  # teams with a budget here
 
 # --- personal data ---------------------------------------------------------------------------
-EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}")
 CARD = re.compile(r"\d[\d -]{11,22}\d")  # a run of digits, spaces and dashes; checked below
+WORD = re.compile(r"[a-z]+")  # words, for the offline classifier
 PHONE = re.compile(r"\+?\d[\d ()-]{7,16}\d")
 PASSPORT = re.compile(r"\b[A-Z]{1,2}\d{6,8}\b")
 INJECTION = re.compile(
@@ -94,9 +95,9 @@ def fake_complete(system: str, prompt: str) -> str:
         return first[:160]
     if "TASK=classify" in system:
         labels = re.findall(r"^- (\w+): (.*)$", system, re.MULTILINE)
-        words = set(re.findall(r"[a-z]+", prompt.lower()))
-        best = max(labels, key=lambda kv: len(words & set(re.findall(r"[a-z]+", kv[1].lower()))), default=("other", ""))
-        return best[0] if words & set(re.findall(r"[a-z]+", best[1].lower())) else labels[-1][0]
+        words = set(WORD.findall(prompt.lower()))
+        best = max(labels, key=lambda kv: len(words & set(WORD.findall(kv[1].lower()))), default=("other", ""))
+        return best[0] if words & set(WORD.findall(best[1].lower())) else labels[-1][0]
     blocks = prompt.split("[doc:")[1:]
     if blocks:
         doc, _, body = blocks[0].partition("]\n")
