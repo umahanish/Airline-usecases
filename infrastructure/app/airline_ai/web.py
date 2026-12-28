@@ -18,7 +18,15 @@ from typing import Any, Callable
 
 Handler = Callable[[dict[str, Any], dict[str, str]], tuple[int, Any]]
 
+SAFE_PARAM = re.compile(r"^[A-Za-z0-9_-]{1,64}$")  # path parameters: ids only
+
 MAX_BODY_BYTES = 1_000_000  # refuse bigger request bodies: nothing here needs more
+
+
+def safe_json(payload: Any) -> bytes:
+    """JSON with <, > and & escaped, so a reply can never be read as HTML, whatever it echoes."""
+    text = json.dumps(payload, default=str)
+    return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026").encode()
 
 
 def log(event: str, **fields: Any) -> None:
@@ -52,8 +60,11 @@ class Router:
         for m, regex, handler in self.routes:
             match = regex.match(path)
             if m == method and match:
-                return handler(body, match.groupdict())
-        return 404, {"error": f"no route for {method} {path}"}
+                params = match.groupdict()
+                if not all(SAFE_PARAM.match(v) for v in params.values()):
+                    return 400, {"error": "bad path parameter"}
+                return handler(body, params)
+        return 404, {"error": "no such route"}  # the path is not echoed back
 
 
 def serve(router: Router, port: int, name: str) -> None:
@@ -61,9 +72,11 @@ def serve(router: Router, port: int, name: str) -> None:
         server_version = name
 
         def _send(self, status: int, payload: Any) -> None:
-            data = json.dumps(payload, default=str).encode()
+            data = safe_json(payload)
             self.send_response(status)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("X-Content-Type-Options", "nosniff")  # never let a browser read it as HTML
+            self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -78,8 +91,8 @@ def serve(router: Router, port: int, name: str) -> None:
                 body = json.loads(raw) if raw else {}
                 if not isinstance(body, dict):
                     raise ValueError("body must be a JSON object")
-            except ValueError as exc:
-                self._send(400, {"error": f"bad JSON: {exc}"})
+            except ValueError:
+                self._send(400, {"error": "the body must be a JSON object"})
                 return
             try:
                 status, payload = router.dispatch(method, self.path, body)
@@ -99,7 +112,8 @@ def serve(router: Router, port: int, name: str) -> None:
         def log_message(self, fmt: str, *args: Any) -> None:  # quiet: we log JSON ourselves
             return
 
-    httpd = ThreadingHTTPServer(("0.0.0.0", port), RequestHandler)  # NOSONAR - containers listen on all interfaces
+    # Containers listen on all their interfaces; the network policies decide who may connect.
+    httpd = ThreadingHTTPServer(("0.0.0.0", port), RequestHandler)
     log("listening", service=name, port=port)
     try:
         httpd.serve_forever()
@@ -117,7 +131,7 @@ def call(method: str, url: str, body: dict[str, Any] | None = None, timeout: flo
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode(errors="replace")[:300]
         raise RuntimeError(f"HTTP {exc.code} from {url}: {detail}") from exc
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+    except OSError as exc:  # URLError and TimeoutError are both OSErrors
         raise RuntimeError(f"cannot reach {url}: {exc}") from exc
 
 

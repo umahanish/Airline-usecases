@@ -24,7 +24,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from .config import settings
+from .config import lake_path, settings
 from .train import read_csv
 from .web import Router, call, log, serve
 
@@ -44,51 +44,57 @@ def needs(flight: dict[str, Any]) -> str:
     return "wide" if float(flight.get("distance_km", 0)) > 4000 else "narrow"
 
 
+def passengers(flight: dict[str, Any]) -> float:
+    seats = 320 if needs(flight) == "wide" else 180
+    return float(flight.get("passengers", float(flight.get("load_factor", 0.8)) * seats))
+
+
+def cost_matrix(flights: list[dict[str, Any]], tails: list[dict[str, Any]]) -> list[list[float]]:
+    """One row per flight. Columns: each spare aircraft, then one "keep your own aircraft" column per flight."""
+    n_f, n_t = len(flights), len(tails)
+    cost = [[float(NO_SWAP)] * (n_t + n_f) for _ in range(n_f)]
+    for i, f in enumerate(flights):
+        pax = passengers(f)
+        cost[i][n_t + i] = expected_delay_min(f) * pax * COST_PER_PASSENGER_MINUTE  # keep the planned aircraft
+        for j, t in enumerate(tails):
+            if t["aircraft_type"] == needs(f) and float(t["seats"]) >= pax:
+                cost[i][j] = float(t["ready_in_min"]) * pax * COST_PER_PASSENGER_MINUTE + SWAP_COST
+    return cost
+
+
 def plan(flights: list[dict[str, Any]], tails: list[dict[str, Any]]) -> dict[str, Any]:
     from scipy.optimize import linear_sum_assignment
 
     if not flights:
         return {"swaps": [], "kept": [], "saving_usd": 0, "status": "nothing to plan"}
-    # Columns: one per spare aircraft, then one "keep the planned aircraft" column per flight.
-    n_f, n_t = len(flights), len(tails)
-    cost = [[0.0] * (n_t + n_f) for _ in range(n_f)]
-    for i, f in enumerate(flights):
-        pax = float(f.get("passengers", float(f.get("load_factor", 0.8)) * (320 if needs(f) == "wide" else 180)))
-        keep = expected_delay_min(f) * pax * COST_PER_PASSENGER_MINUTE
-        for j, t in enumerate(tails):
-            fits = t["aircraft_type"] == needs(f) and float(t["seats"]) >= pax
-            swap_delay = float(t["ready_in_min"])
-            cost[i][j] = (swap_delay * pax * COST_PER_PASSENGER_MINUTE + SWAP_COST) if fits else NO_SWAP
-        for k in range(n_f):
-            cost[i][n_t + k] = keep if k == i else NO_SWAP
+    n_t = len(tails)
+    cost = cost_matrix(flights, tails)
     rows, cols = linear_sum_assignment(cost)
-    swaps, kept, saving = [], [], 0.0
+    swaps, kept = [], []
     for i, j in zip(rows, cols):
         f = flights[i]
-        keep_cost = cost[i][n_t + i]
-        if j < n_t:
-            swaps.append({
-                "flight_id": f["flight_id"],
-                "spare_tail": tails[j]["tail"],
-                "expected_delay_min_now": round(expected_delay_min(f)),
-                "expected_delay_min_with_swap": int(float(tails[j]["ready_in_min"])),
-                "saving_usd": round(keep_cost - cost[i][j]),
-            })
-            saving += keep_cost - cost[i][j]
-        else:
+        if j >= n_t:
             kept.append(f["flight_id"])
+            continue
+        swaps.append({
+            "flight_id": f["flight_id"],
+            "spare_tail": tails[j]["tail"],
+            "expected_delay_min_now": round(expected_delay_min(f)),
+            "expected_delay_min_with_swap": int(float(tails[j]["ready_in_min"])),
+            "saving_usd": round(cost[i][n_t + i] - cost[i][j]),
+        })
     return {
         "status": "proposal: an operations controller approves each swap; crew legality is checked by the crew system",
         "swaps": sorted(swaps, key=lambda s: -s["saving_usd"]),
         "kept": kept,
-        "saving_usd": round(saving),
+        "saving_usd": sum(s["saving_usd"] for s in swaps),
         "money_is_illustrative": True,
     }
 
 
 def build_router(s: Any) -> Router:
     r = Router()
-    fleet_path = os.path.join(s.lake_dir, "fleet", "tails.csv")
+    fleet_path = lake_path(s.lake_dir, "fleet", "tails")
 
     def spare_tails() -> list[dict[str, Any]]:
         return read_csv(fleet_path)[1] if os.path.exists(fleet_path) else []

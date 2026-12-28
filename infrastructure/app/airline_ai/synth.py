@@ -20,7 +20,7 @@ import os
 import random
 from typing import Any
 
-from .config import settings
+from .config import lake_path, settings
 from .features import BOOKING_FEATURES, FLIGHT_FEATURES
 
 SCENARIOS = ("baseline", "new-runway", "new-competitor")
@@ -75,7 +75,10 @@ def flight_row(rng: random.Random, scenario: str, i: int) -> dict[str, Any]:
 def booking_row(rng: random.Random, scenario: str, i: int, flight: dict[str, Any]) -> dict[str, Any]:
     leisure = flight["destination"] in LEISURE
     saver_share = 0.45 + (0.3 if scenario == "new-competitor" and leisure else 0.0)
-    fare_class = 2 if rng.random() < saver_share else (0 if rng.random() < 0.3 else 1)
+    if rng.random() < saver_share:
+        fare_class = 2
+    else:
+        fare_class = 0 if rng.random() < 0.3 else 1
     days_ahead = int(min(330, max(0, rng.expovariate(1 / 35))))
     connecting = 1 if rng.random() < 0.55 else 0
     tier = rng.choices([0, 1, 2, 3], weights=[55, 25, 14, 6])[0]
@@ -140,11 +143,11 @@ def generate(lake_dir: str, scenario: str = "baseline", flights: int = 6000, see
             bookings.append(booking_row(rng, scenario, len(bookings), f))
     upcoming = flight_rows[-40:]  # the last 40 flights play "the next few hours" for the services
     paths = {
-        "flights": os.path.join(lake_dir, "flights", f"{scenario}.csv"),
-        "bookings": os.path.join(lake_dir, "bookings", f"{scenario}.csv"),
-        "upcoming": os.path.join(lake_dir, "schedule", "upcoming.csv"),
-        "tails": os.path.join(lake_dir, "fleet", "tails.csv"),
-        "upcoming_bookings": os.path.join(lake_dir, "bookings", "upcoming.csv"),
+        "flights": lake_path(lake_dir, "flights", scenario),
+        "bookings": lake_path(lake_dir, "bookings", scenario),
+        "upcoming": lake_path(lake_dir, "schedule", "upcoming"),
+        "tails": lake_path(lake_dir, "fleet", "tails"),
+        "upcoming_bookings": lake_path(lake_dir, "bookings", "upcoming"),
     }
     write_csv(paths["flights"], flight_rows)
     write_csv(paths["bookings"], bookings)

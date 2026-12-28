@@ -28,7 +28,7 @@ all capabilities dropped, the RuntimeDefault seccomp profile, requests and limit
 account token mounted. The namespace enforces the `restricted` Pod Security Standard. Check it:
 
 ```bash
-kubectl kustomize overlays/kind | python ../tools/check_manifests.py -
+kubectl kustomize overlays/kind | python ../tools/check_manifests.py
 ```
 
 **What is tested:** every overlay is rendered with kustomize, schema-checked with kubeconform for

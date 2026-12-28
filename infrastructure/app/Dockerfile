@@ -8,8 +8,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 DATA_DIR=/da
 
 WORKDIR /app
 COPY requirements.txt requirements-cloud.txt ./
-RUN pip install --no-compile -r requirements.txt \
- && if [ "$CLOUD" = "1" ]; then pip install --no-compile -r requirements-cloud.txt; fi
+RUN pip install --no-compile --only-binary :all: -r requirements.txt \
+ && if [ "$CLOUD" = "1" ]; then pip install --no-compile --only-binary :all: -r requirements-cloud.txt; fi
 
 COPY airline_ai/ airline_ai/
 COPY knowledge/ knowledge/

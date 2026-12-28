@@ -17,17 +17,17 @@ jobs:
     runs-on: ubuntu-latest
     defaults: {run: {working-directory: infrastructure/app}}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: {python-version: "3.12"}
-      - run: pip install -r requirements.txt
+      - run: pip install --only-binary :all: -r requirements.txt
       - run: python -m unittest discover -s tests -v
   compose-smoke-test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults: {run: {working-directory: infrastructure/app}}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: A throwaway database password for this run
         run: |
           cp .env.example .env
@@ -50,8 +50,8 @@ jobs:
         root: [aws, azure, gcp]
     defaults: {run: {working-directory: "infrastructure/terraform/${{ matrix.root }}"}}
     steps:
-      - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with: {terraform_version: "${{ env.TF_VERSION }}"}
       - run: terraform fmt -check -diff
       - run: terraform init -backend=false -input=false
@@ -59,19 +59,19 @@ jobs:
   kubernetes:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install kustomize and kubeconform
         run: |
           cd "$RUNNER_TEMP"
-          curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz" | tar xz
-          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar xz kubeconform
+          curl --proto "=https" --tlsv1.2 -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz" | tar xz
+          curl --proto "=https" --tlsv1.2 -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar xz kubeconform
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - run: pip install pyyaml==6.0.3
+      - run: pip install --only-binary :all: pyyaml==6.0.3
       - name: Render every overlay, check its schema and the platform rules
         run: |
           for o in kind kind-with-model aws azure gcp; do
             echo "== $o"
             kustomize build "infrastructure/k8s/overlays/$o" > "/tmp/$o.yaml"
             kubeconform -strict -ignore-missing-schemas -summary -kubernetes-version "$K8S_VERSION" "/tmp/$o.yaml"
-            python3 infrastructure/tools/check_manifests.py "/tmp/$o.yaml"
+            python3 infrastructure/tools/check_manifests.py < "/tmp/$o.yaml"
           done

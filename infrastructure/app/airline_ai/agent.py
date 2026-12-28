@@ -26,9 +26,10 @@ from __future__ import annotations
 
 import os
 import re
+from dataclasses import dataclass, field
 from typing import Any
 
-from .config import Settings, settings
+from .config import Settings, lake_path, settings
 from .retrieval import Index, load
 from .store import database
 from .train import read_csv
@@ -37,6 +38,20 @@ from .web import Router, call, log, serve
 DISCLOSURE = "You are chatting with an AI assistant. A person on our team can take over at any time."
 FLIGHT = re.compile(r"\bXX\d{3,5}\b", re.IGNORECASE)
 MIN_RETRIEVAL_SCORE = 1.5   # below this, the documents do not cover the question: hand off
+URGENT = re.compile(r"overnight|hotel|wheelchair|medical|stranded", re.IGNORECASE)
+
+
+@dataclass
+class Turn:
+    """What one turn has found so far: the handlers fill it in."""
+
+    session: str
+    message: str
+    flight_id: str
+    reply: str = ""
+    tools: list[str] = field(default_factory=list)
+    sources: list[str] = field(default_factory=list)
+    handoff: bool = False
 
 INTENTS = """TASK=classify
 Reply with one label from LABELS and nothing else.
@@ -85,7 +100,7 @@ class Agent:
         return call("GET", f"{self.s.delay_url}/flights/{flight_id}")
 
     def alternatives(self, flight_id: str) -> list[dict[str, Any]]:
-        _, schedule = read_csv(os.path.join(self.s.lake_dir, "schedule", "upcoming.csv"))
+        _, schedule = read_csv(lake_path(self.s.lake_dir, "schedule", "upcoming"))
         mine = next((f for f in schedule if f["flight_id"] == flight_id), None)
         if mine is None:
             return []
@@ -108,70 +123,86 @@ class Agent:
         found = FLIGHT.search(message)
         flight_id = (str(body.get("flight_id") or "") or (found.group(0) if found else "")).upper()
         intent = self.classify(INTENTS, message, ["claim", "rebooking", "flight_status", "policy_question", "human_agent"], "human_agent")
-        tools: list[str] = []
-        sources: list[str] = []
-        handoff = False
+        turn = Turn(session=session, message=message, flight_id=flight_id)
 
-        if intent == "blocked":
-            reply = "I can't help with that request. I can help with flight status, rebooking, claims and our policies."
-        elif intent in ("flight_status", "rebooking", "claim") and not flight_id:
-            reply = "Which flight is it about? Please give the flight number, for example XX112."
-        elif intent == "flight_status":
-            tools.append("flight_status")
-            try:
-                st = self.flight_status(flight_id)
-                reply = (f"Flight {flight_id}: {st['band']}. This is a forecast from live operations data, not a "
-                         "confirmed departure time. We will message you if the time changes.")
-            except RuntimeError:
-                reply = f"I don't have live information on {flight_id} yet. Please check again in a few minutes."
-        elif intent == "rebooking":
-            tools.append("rebooking_options")
-            options = self.alternatives(flight_id)
-            if options:
-                lines = "; ".join(f"{o['flight_id']} at {o['departure_hour']:02d}:00 ({o['delay_risk']})" for o in options)
-                reply = (f"Other flights to the same destination: {lines}. Your fare rules decide whether a change is free. "
-                         "Tell me which one you want, and I'll ask you to confirm before anything changes.")
-                hit = self.index.search("rebooking changing your flight fare fee")
-                sources = [hit[0][1].doc_id] if hit else []
-            else:
-                reply, handoff = "I couldn't find another flight to that destination. I'm passing you to a colleague.", True
-        elif intent == "claim":
-            tools += ["triage_claim", "create_claim"]
-            category = self.classify(CLAIM_TYPES, message, ["delay_compensation", "baggage", "refund", "other"], "other")
-            priority = "high" if re.search(r"overnight|hotel|wheelchair|medical|stranded", message, re.I) else "normal"
-            summary = self.llm("small", "TASK=summarise\nSummarise the customer's claim in one sentence. Leave out personal details.",
-                               message, max_tokens=80).get("text") or category
-            claim_id = self.db.insert("claims", {"session_id": session, "flight_id": flight_id, "category": category,
-                                                 "priority": priority, "summary": summary[:500]})
-            hit = self.index.search("compensation claims review" if category == "delay_compensation" else message)
-            sources = [hit[0][1].doc_id] if hit else []
-            reply = (f"I've opened claim {claim_id} ({category.replace('_', ' ')}). A member of our customer relations team "
-                     "reviews every claim and will reply to you. I can't approve payments myself.")
-        elif intent == "policy_question":
-            tools.append("search_policies")
-            hits = self.index.search(message)
-            if not hits or hits[0][0] < MIN_RETRIEVAL_SCORE:
-                reply, handoff = "Our policy documents don't answer that. I'm passing you to a colleague.", True
-            else:
-                context = "\n".join(f"[doc:{s.doc_id}]\n{s.text}" for _, s in hits)
-                out = self.llm("large", ANSWER, f"CONTEXT:\n{context}\n\nQUESTION: {message}", max_tokens=300)
-                text = (out.get("text") or "").strip()
-                cited = re.findall(r"\[doc:([^\]]+)\]", text)
-                allowed = {s.doc_id for _, s in hits}
-                # Grounding check: an answer must cite a section it was given, or a person takes over.
-                if out.get("blocked") or "HANDOFF" in text or not cited or not set(cited) <= allowed:
-                    reply, handoff = "I'm not sure our policies cover that exactly. I'm passing you to a colleague.", True
-                else:
-                    revisions = {s.doc_id: s.revision for _, s in hits}
-                    reply = re.sub(r"\s*\[doc:[^\]]+\]", "", text).strip()
-                    sources = [f"{c} (revision {revisions[c]})" for c in cited]
+        if intent in ("flight_status", "rebooking", "claim") and not flight_id:
+            turn.reply = "Which flight is it about? Please give the flight number, for example XX112."
         else:
-            reply, handoff = "I'm passing you to a colleague, who will reply here.", True
+            handler = {
+                "blocked": self.on_blocked,
+                "flight_status": self.on_flight_status,
+                "rebooking": self.on_rebooking,
+                "claim": self.on_claim,
+                "policy_question": self.on_policy_question,
+            }.get(intent, self.on_handoff)
+            handler(turn)
 
-        self.db.insert("agent_events", {"session_id": session, "intent": intent, "tools": ",".join(tools), "handed_off": handoff})
-        log("agent_turn", session=session, intent=intent, tools=tools, handed_off=handoff, sources=len(sources))
-        return {"reply": reply, "intent": intent, "tools": tools, "sources": sources, "handed_off": handoff,
-                "disclosure": DISCLOSURE}
+        self.db.insert("agent_events", {"session_id": session, "intent": intent, "tools": ",".join(turn.tools), "handed_off": turn.handoff})
+        log("agent_turn", session=session, intent=intent, tools=turn.tools, handed_off=turn.handoff, sources=len(turn.sources))
+        return {"reply": turn.reply, "intent": intent, "tools": turn.tools, "sources": turn.sources,
+                "handed_off": turn.handoff, "disclosure": DISCLOSURE}
+
+    # --- one handler per intent ---------------------------------------------------------------
+    def on_blocked(self, turn: Turn) -> None:
+        turn.reply = "I can't help with that request. I can help with flight status, rebooking, claims and our policies."
+
+    def on_handoff(self, turn: Turn, reply: str = "I'm passing you to a colleague, who will reply here.") -> None:
+        turn.reply, turn.handoff = reply, True
+
+    def on_flight_status(self, turn: Turn) -> None:
+        turn.tools.append("flight_status")
+        try:
+            st = self.flight_status(turn.flight_id)
+        except RuntimeError:
+            turn.reply = f"I don't have live information on {turn.flight_id} yet. Please check again in a few minutes."
+            return
+        turn.reply = (f"Flight {turn.flight_id}: {st['band']}. This is a forecast from live operations data, not a "
+                      "confirmed departure time. We will message you if the time changes.")
+
+    def on_rebooking(self, turn: Turn) -> None:
+        turn.tools.append("rebooking_options")
+        options = self.alternatives(turn.flight_id)
+        if not options:
+            self.on_handoff(turn, "I couldn't find another flight to that destination. I'm passing you to a colleague.")
+            return
+        lines = "; ".join(f"{o['flight_id']} at {o['departure_hour']:02d}:00 ({o['delay_risk']})" for o in options)
+        turn.reply = (f"Other flights to the same destination: {lines}. Your fare rules decide whether a change is free. "
+                      "Tell me which one you want, and I'll ask you to confirm before anything changes.")
+        turn.sources = self.top_source("rebooking changing your flight fare fee")
+
+    def on_claim(self, turn: Turn) -> None:
+        turn.tools += ["triage_claim", "create_claim"]
+        category = self.classify(CLAIM_TYPES, turn.message, ["delay_compensation", "baggage", "refund", "other"], "other")
+        priority = "high" if URGENT.search(turn.message) else "normal"
+        summary = self.llm("small", "TASK=summarise\nSummarise the customer's claim in one sentence. Leave out personal details.",
+                           turn.message, max_tokens=80).get("text") or category
+        claim_id = self.db.insert("claims", {"session_id": turn.session, "flight_id": turn.flight_id, "category": category,
+                                             "priority": priority, "summary": summary[:500]})
+        turn.sources = self.top_source("compensation claims review" if category == "delay_compensation" else turn.message)
+        turn.reply = (f"I've opened claim {claim_id} ({category.replace('_', ' ')}). A member of our customer relations team "
+                      "reviews every claim and will reply to you. I can't approve payments myself.")
+
+    def on_policy_question(self, turn: Turn) -> None:
+        turn.tools.append("search_policies")
+        hits = self.index.search(turn.message)
+        if not hits or hits[0][0] < MIN_RETRIEVAL_SCORE:
+            self.on_handoff(turn, "Our policy documents don't answer that. I'm passing you to a colleague.")
+            return
+        context = "\n".join(f"[doc:{s.doc_id}]\n{s.text}" for _, s in hits)
+        out = self.llm("large", ANSWER, f"CONTEXT:\n{context}\n\nQUESTION: {turn.message}", max_tokens=300)
+        text = (out.get("text") or "").strip()
+        cited = re.findall(r"\[doc:([^\]]+)\]", text)
+        revisions = {s.doc_id: s.revision for _, s in hits}
+        # Grounding check: an answer must cite a section it was given, or a person takes over.
+        if out.get("blocked") or "HANDOFF" in text or not cited or not set(cited) <= set(revisions):
+            self.on_handoff(turn, "I'm not sure our policies cover that exactly. I'm passing you to a colleague.")
+            return
+        turn.reply = re.sub(r"\s*\[doc:[^\]]+\]", "", text).strip()
+        turn.sources = [f"{c} (revision {revisions[c]})" for c in cited]
+
+    def top_source(self, query: str) -> list[str]:
+        hits = self.index.search(query)
+        return [hits[0][1].doc_id] if hits else []
 
 
 def build_router(agent: Agent) -> Router:

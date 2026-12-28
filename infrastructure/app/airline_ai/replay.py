@@ -11,10 +11,9 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import random
 
-from .config import settings
+from .config import lake_path, settings
 from .store import redis_client
 from .train import read_csv
 
@@ -30,7 +29,7 @@ def main() -> None:
     if not s.redis_url:
         raise SystemExit("REDIS_URL is not set: run this inside the platform (docker compose run --rm replay)")
     r = redis_client(s.redis_url)
-    _, rows = read_csv(os.path.join(s.lake_dir, "schedule", "upcoming.csv"))
+    _, rows = read_csv(lake_path(s.lake_dir, "schedule", "upcoming"))
     rng = random.Random(11)
     late = set(rng.sample(range(len(rows)), min(args.disrupt, len(rows))))
     for i, row in enumerate(rows):

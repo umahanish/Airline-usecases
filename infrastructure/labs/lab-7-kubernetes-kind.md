@@ -41,7 +41,7 @@ kind load docker-image airline-ai:local --name airline-ai
 **3. Check the manifests against the platform rules, then apply them:**
 
 ```bash
-kubectl kustomize k8s/overlays/kind | python tools/check_manifests.py -
+kubectl kustomize k8s/overlays/kind | python tools/check_manifests.py
 kubectl apply -k k8s/overlays/kind
 ```
 

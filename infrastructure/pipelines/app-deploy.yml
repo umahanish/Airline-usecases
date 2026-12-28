@@ -52,7 +52,7 @@ jobs:
         working-directory: infrastructure/k8s/overlays/${{ vars.CLOUD }}
         run: kustomize edit set image "airline-ai=${{ vars.IMAGE_REPOSITORY }}@${{ needs.image.outputs.digest }}"
       - name: Check the manifests against the platform rules
-        run: kustomize build infrastructure/k8s/overlays/${{ vars.CLOUD }} | python3 infrastructure/tools/check_manifests.py -
+        run: kustomize build infrastructure/k8s/overlays/${{ vars.CLOUD }} | python3 infrastructure/tools/check_manifests.py
       - name: Deploy and run the smoke test in the cluster
         run: |
           kubectl apply -k infrastructure/k8s/overlays/${{ vars.CLOUD }}

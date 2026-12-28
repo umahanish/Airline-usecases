@@ -14,10 +14,9 @@ from __future__ import annotations
 
 import argparse
 import math
-import os
 from typing import Any, Sequence
 
-from .config import settings
+from .config import lake_path, settings
 from .features import BOOKING_FEATURES, FLIGHT_FEATURES, vector
 from .registry import Registry
 from .train import read_csv
@@ -31,6 +30,12 @@ MODELS = {
     "delay": {"file": "flights", "features": FLIGHT_FEATURES, "label": "delayed_15", "segment": "atc_restriction"},
     "noshow": {"file": "bookings", "features": BOOKING_FEATURES, "label": "no_show", "segment": "leisure_route"},
 }
+
+
+def psi_flag(value: float) -> str:
+    if value > PSI_ACT:
+        return "ACT"
+    return "watch" if value > PSI_WATCH else ""
 
 
 def kpi(rows: list[dict[str, str]], predicted: list[float], label: str) -> dict[str, float]:
@@ -82,7 +87,7 @@ def check(name: str, rows: list[dict[str, str]], registry: Registry) -> dict[str
         gaps = [abs(k["relative_gap"]) for k in report["kpi"].values() if k["rows"] >= 200]
     worst = max(features.values())
     act = worst > PSI_ACT or any(g > KPI_GAP_ACT for g in gaps)
-    report["status"] = "act" if act else ("watch" if worst > PSI_WATCH else "stable")
+    report["status"] = "act" if act else (psi_flag(worst) or "stable")
     report["drifted_features"] = [f for f, v in features.items() if v > PSI_WATCH]
     return report
 
@@ -94,13 +99,12 @@ def main() -> None:
     parser.add_argument("--last", type=int, default=1500, help="how many of the most recent rows to check")
     args = parser.parse_args()
     s = settings()
-    path = os.path.join(s.lake_dir, MODELS[args.model]["file"], f"{args.scenario}.csv")
+    path = lake_path(s.lake_dir, MODELS[args.model]["file"], args.scenario)
     _, rows = read_csv(path)
     report = check(args.model, rows[-args.last:], Registry(s.models_dir))
     print(f"{report['model']} v{report['version']} on the last {report['rows']} rows of {args.scenario}:")
     for f, v in sorted(report["feature_psi"].items(), key=lambda kv: -kv[1]):
-        flag = "ACT" if v > PSI_ACT else ("watch" if v > PSI_WATCH else "")
-        print(f"  PSI {v:6.3f}  {f:24} {flag}")
+        print(f"  PSI {v:6.3f}  {f:24} {psi_flag(v)}")
     for segment, k in report.get("kpi", {}).items():
         flag = "ACT" if k["rows"] >= 200 and abs(k["relative_gap"]) > KPI_GAP_ACT else ""
         print(f"  KPI {segment:18} predicted {k['predicted_rate']:.3f}  actual {k['actual_rate']:.3f}"

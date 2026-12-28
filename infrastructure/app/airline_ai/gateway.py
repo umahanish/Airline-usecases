@@ -36,7 +36,7 @@ TEAMS = {"customer-support", "operations", "finance", "data-office"}  # teams wi
 
 # --- personal data ---------------------------------------------------------------------------
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
-CARD = re.compile(r"\b(?:\d[ -]?){13,19}\b")
+CARD = re.compile(r"\d[\d -]{11,22}\d")  # a run of digits, spaces and dashes; checked below
 PHONE = re.compile(r"\+?\d[\d ()-]{7,16}\d")
 PASSPORT = re.compile(r"\b[A-Z]{1,2}\d{6,8}\b")
 INJECTION = re.compile(
@@ -49,6 +49,11 @@ def luhn_ok(digits: str) -> bool:
     nums = [int(c) for c in digits][::-1]
     total = sum(n if i % 2 == 0 else (n * 2 - 9 if n * 2 > 9 else n * 2) for i, n in enumerate(nums))
     return total % 10 == 0
+
+
+def is_card(candidate: str) -> bool:
+    digits = "".join(c for c in candidate if c.isdigit())
+    return 13 <= len(digits) <= 19 and luhn_ok(digits)
 
 
 def redact(text: str) -> tuple[str, dict[str, int]]:
@@ -66,7 +71,7 @@ def redact(text: str) -> tuple[str, dict[str, int]]:
         text = pattern.sub(repl, text)
 
     sub("email", EMAIL)
-    sub("card", CARD, lambda s: luhn_ok(re.sub(r"\D", "", s)))  # only real card-shaped numbers
+    sub("card", CARD, is_card)  # only 13 to 19 digits that pass the card checksum
     sub("phone", PHONE)
     sub("passport", PASSPORT)
     return text, counts
@@ -92,11 +97,12 @@ def fake_complete(system: str, prompt: str) -> str:
         words = set(re.findall(r"[a-z]+", prompt.lower()))
         best = max(labels, key=lambda kv: len(words & set(re.findall(r"[a-z]+", kv[1].lower()))), default=("other", ""))
         return best[0] if words & set(re.findall(r"[a-z]+", best[1].lower())) else labels[-1][0]
-    blocks = re.findall(r"\[(doc:[^\]]+)\]\n(.*?)(?=\n\[doc:|\Z)", prompt, re.DOTALL)
+    blocks = prompt.split("[doc:")[1:]
     if blocks:
-        doc, body = blocks[0]
+        doc, _, body = blocks[0].partition("]\n")
+        body = body.split("\n\nQUESTION:")[0]
         sentences = re.split(r"(?<=[.!?])\s+", " ".join(body.split()))
-        return " ".join(sentences[:2]) + f" [{doc}]"
+        return " ".join(sentences[:2]) + f" [doc:{doc}]"
     return "I can help with flight status, rebooking, claims and our policies."
 
 

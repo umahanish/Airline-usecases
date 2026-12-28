@@ -138,7 +138,7 @@ class Registry:
         path = os.path.join(self.dir, version["artefact"])
         if sha256_file(path) != version["sha256"]:
             raise RuntimeError(f"{name} v{version['version']}: artefact checksum does not match the registry")
-        return joblib.load(path), version  # NOSONAR - our own artefact, checksum verified above
+        return joblib.load(path), version  # our own artefact; checksum verified above
 
 
 def main() -> None:

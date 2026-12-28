@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 
 
@@ -46,3 +47,20 @@ class Settings:
 
 def settings() -> Settings:
     return Settings()
+
+
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")  # scenario and dataset names: no slashes, no dots
+
+
+def lake_path(lake_dir: str, folder: str, name: str) -> str:
+    """lake_dir/folder/name.csv, after checking that the result cannot leave the lake.
+
+    Scenario names come from the command line, so they are checked before they become a path.
+    """
+    if not NAME.match(folder) or not NAME.match(name):
+        raise ValueError(f"not a valid lake name: {folder}/{name}")
+    base = os.path.realpath(lake_dir)
+    path = os.path.realpath(os.path.join(base, folder, f"{name}.csv"))
+    if os.path.commonpath([base, path]) != base:
+        raise ValueError("path leaves the lake")
+    return path

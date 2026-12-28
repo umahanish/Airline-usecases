@@ -59,7 +59,7 @@ class MemoryRedis:
     def get(self, key: str) -> Any:
         return self.kv.get(key)
 
-    def set(self, key: str, value: Any, ex: int | None = None) -> None:  # noqa: ARG002 - no expiry in memory
+    def set(self, key: str, value: Any, **_options: Any) -> None:  # expiry is ignored in memory
         self.kv[key] = value
 
     def incrby(self, key: str, amount: int) -> int:
@@ -67,14 +67,14 @@ class MemoryRedis:
             self.kv[key] = int(self.kv.get(key, 0)) + amount
             return self.kv[key]
 
-    def expire(self, key: str, seconds: int) -> None:  # noqa: ARG002
+    def expire(self, *_args: Any) -> None:  # expiry is ignored in memory
         return None
 
     def scan_iter(self, match: str) -> list[str]:
         prefix = match.rstrip("*")
         return [k for k in list(self.kv) if k.startswith(prefix)]
 
-    def xadd(self, stream: str, fields: dict[str, str], maxlen: int | None = None, approximate: bool = True) -> str:  # noqa: ARG002
+    def xadd(self, stream: str, fields: dict[str, str], **_options: Any) -> str:  # no length cap in memory
         with self.lock:
             entries = self.streams.setdefault(stream, [])
             entry_id = f"{int(time.time() * 1000)}-{len(entries)}"
@@ -151,13 +151,18 @@ ALLOWED_COLUMNS = {
 }
 
 
+ORDER_BY = {"claims": "id", "noshow_forecast": "run_at", "agent_events": "ts"}
+
+
 class PostgresDB:
-    """Parameterised SQL only: table and column names come from ALLOWED_COLUMNS, values are bound."""
+    """Composed SQL only: names are quoted identifiers from ALLOWED_COLUMNS, values are bound parameters."""
 
     def __init__(self, url: str) -> None:
         import psycopg
+        from psycopg import sql
 
         self.psycopg = psycopg
+        self.sql = sql
         self.url = url
         with self._conn() as conn:
             conn.execute(SCHEMA)
@@ -170,28 +175,37 @@ class PostgresDB:
             return conn.execute("SELECT 1").fetchone()[0] == 1
 
     def insert(self, table: str, row: dict[str, Any]) -> int:
+        if table not in ALLOWED_COLUMNS:
+            raise ValueError("unknown table")
         cols = [c for c in row if c in ALLOWED_COLUMNS[table]]
         if len(cols) != len(row):
-            raise ValueError(f"unknown columns for {table}: {set(row) - set(cols)}")
-        sql = f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))})"  # noqa: S608 - names from the allow-list
+            raise ValueError(f"unknown columns for {table}")
+        sql = self.sql
+        query = sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
+            sql.Identifier(table),
+            sql.SQL(", ").join(sql.Identifier(c) for c in cols),
+            sql.SQL(", ").join(sql.Placeholder() for _ in cols),
+        )
+        if table == "claims":
+            query = query + sql.SQL(" RETURNING id")
         with self._conn() as conn:
-            if table == "claims":
-                return conn.execute(sql + " RETURNING id", [row[c] for c in cols]).fetchone()[0]
-            conn.execute(sql, [row[c] for c in cols])
-            return 0
+            cur = conn.execute(query, [row[c] for c in cols])
+            return cur.fetchone()[0] if table == "claims" else 0
 
     def select(self, table: str, where: dict[str, Any] | None = None, limit: int = 50) -> list[dict[str, Any]]:
         if table not in ALLOWED_COLUMNS:
-            raise ValueError(f"unknown table {table}")
+            raise ValueError("unknown table")
         where = where or {}
-        for k in where:
-            if k not in ALLOWED_COLUMNS[table] | {"status", "id"}:
-                raise ValueError(f"cannot filter {table} on {k}")
-        clause = (" WHERE " + " AND ".join(f"{k} = %s" for k in where)) if where else ""
-        order = "id" if table == "claims" else ("run_at" if table == "noshow_forecast" else "ts")
-        sql = f"SELECT * FROM {table}{clause} ORDER BY {order} DESC LIMIT %s"  # noqa: S608 - names from the allow-list
+        if any(k not in ALLOWED_COLUMNS[table] | {"status", "id"} for k in where):
+            raise ValueError(f"cannot filter {table} on those columns")
+        sql = self.sql
+        query = sql.SQL("SELECT * FROM {}").format(sql.Identifier(table))
+        if where:
+            conditions = [sql.SQL("{} = {}").format(sql.Identifier(k), sql.Placeholder()) for k in where]
+            query = query + sql.SQL(" WHERE ") + sql.SQL(" AND ").join(conditions)
+        query = query + sql.SQL(" ORDER BY {} DESC LIMIT {}").format(sql.Identifier(ORDER_BY[table]), sql.Placeholder())
         with self._conn() as conn:
-            cur = conn.execute(sql, [*where.values(), limit])
+            cur = conn.execute(query, [*where.values(), limit])
             names = [d.name for d in cur.description]
             return [dict(zip(names, row)) for row in cur.fetchall()]
 

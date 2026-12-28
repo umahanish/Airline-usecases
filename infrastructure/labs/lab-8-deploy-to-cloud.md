@@ -124,7 +124,7 @@ On Azure, also label its pods for workload identity: add `--set podLabels."azure
 cd ../../k8s/overlays/aws                       # or azure, gcp
 grep -rn REPLACE_ .                             # nothing may be left
 kustomize edit set image airline-ai=<the tag you pushed>
-kubectl kustomize . | python ../../../tools/check_manifests.py -
+kubectl kustomize . | python ../../../tools/check_manifests.py
 kubectl apply -k .
 ```
 

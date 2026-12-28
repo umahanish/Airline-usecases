@@ -18,7 +18,7 @@ import os
 import time
 from typing import Any
 
-from .config import settings
+from .config import lake_path, settings
 from .features import BOOKING_FEATURES, FLIGHT_FEATURES, check_columns, vector
 from .registry import Registry
 
@@ -92,7 +92,7 @@ def _split(n: int) -> tuple[slice, slice]:
 def train_delay(lake: str, scenario: str) -> tuple[Any, dict[str, float], dict[str, Any], str, dict[str, Any]]:
     from sklearn.metrics import brier_score_loss, roc_auc_score
 
-    path = os.path.join(lake, "flights", f"{scenario}.csv")
+    path = lake_path(lake, "flights", scenario)
     header, rows = read_csv(path)
     check_columns(header, FLIGHT_FEATURES)
     x = [vector(r, FLIGHT_FEATURES) for r in rows]
@@ -130,7 +130,7 @@ def train_delay(lake: str, scenario: str) -> tuple[Any, dict[str, float], dict[s
 def train_noshow(lake: str, scenario: str) -> tuple[Any, dict[str, float], dict[str, Any], str, dict[str, Any]]:
     from sklearn.metrics import brier_score_loss, roc_auc_score
 
-    path = os.path.join(lake, "bookings", f"{scenario}.csv")
+    path = lake_path(lake, "bookings", scenario)
     header, rows = read_csv(path)
     check_columns(header, BOOKING_FEATURES)
     x = [vector(r, BOOKING_FEATURES) for r in rows]

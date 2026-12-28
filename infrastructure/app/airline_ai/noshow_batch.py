@@ -18,7 +18,7 @@ import os
 import time
 from typing import Any
 
-from .config import settings
+from .config import lake_path, settings
 from .features import BOOKING_FEATURES, vector
 from .registry import Registry
 from .store import database
@@ -46,7 +46,7 @@ def forecast(rows: list[dict[str, str]], model: Any) -> dict[str, dict[str, floa
 def main() -> None:
     s = settings()
     model, version = Registry(s.models_dir).load("noshow")
-    _, rows = read_csv(os.path.join(s.lake_dir, "bookings", "upcoming.csv"))
+    _, rows = read_csv(lake_path(s.lake_dir, "bookings", "upcoming"))
     flights = forecast(rows, model)
     db = database(s.database_url)
     out_path = os.path.join(s.lake_dir, "forecasts", f"noshow-{time.strftime('%Y%m%dT%H%M%S')}.csv")
