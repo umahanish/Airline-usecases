@@ -1,0 +1,450 @@
+{
+  "lob": {
+    "number": 5,
+    "name": "Commercial: revenue management, pricing and network",
+    "short": "Commercial",
+    "doc": "docs/05-commercial.md"
+  },
+  "use_cases": [
+    {
+      "id": "05-uc1",
+      "uc": "UC1",
+      "name": "Demand forecasting for revenue management",
+      "anchor": "departure",
+      "maturity": "Proven",
+      "wave": 1,
+      "risk_tier": 4,
+      "workload": null,
+      "summary": "Forecast demand by fare level for every future flight so the RM system protects seats for late, high-fare bookers.",
+      "trigger": "Nightly RM batch for all flights in the booking window, plus re-forecast on a demand shock (event, competitor schedule change).",
+      "decision_owner": "Revenue analyst for the market",
+      "actors": [
+        "Revenue analyst: reviews forecasts, sets overrides for known events",
+        "Pricing manager: owns fare structure the forecast is mapped to",
+        "Network planner: reads unconstrained demand for frequency decisions"
+      ],
+      "systems": ["PSS inventory", "RM system", "Competitor fare feed"],
+      "technique": "Probabilistic time-series forecast by origin-destination, point of sale and fare level, with unconstraining of turned-away demand.",
+      "stages": [
+        {
+          "id": "s1",
+          "milestone": "Booking opens",
+          "horizon": "T-330d to T-90d",
+          "window_min": [-475200, -129600],
+          "actor": "Revenue analyst",
+          "event": "Baseline forecast from seasonal history",
+          "systems": ["RM system", "Data lakehouse"],
+          "data_in": ["Historical bookings by O&D", "Schedule and capacity", "Event and holiday calendar"],
+          "features_known": ["Same flight last year", "Day of week and season", "Capacity and aircraft type", "Known events at origin and destination"],
+          "not_yet_known": ["This year's booking pace", "Competitor fare moves", "Final aircraft swap"],
+          "model": {"target": "Final demand per fare level (unconstrained)", "technique": "Seasonal probabilistic forecast", "score": "Mean and P10-P90 demand per fare level"},
+          "gate": {"question": "Forecast inside normal band?", "pass": "Publish to RM optimiser", "fail": "Analyst reviews and overrides"},
+          "writes_back": ["RM system: demand forecast per fare level"]
+        },
+        {
+          "id": "s2",
+          "milestone": "Booking window",
+          "horizon": "T-90d to T-7d",
+          "window_min": [-129600, -10080],
+          "actor": "Revenue analyst",
+          "event": "Nightly re-forecast with booking pace",
+          "systems": ["PSS inventory", "RM system", "Competitor fare feed"],
+          "data_in": ["Bookings and cancellations to date", "Competitor fares and schedules", "Shopping requests (looks)"],
+          "features_known": ["Bookings on hand vs last year", "Pickup over last 7 and 30 days", "Competitor lowest fare", "Look-to-book ratio", "Days to departure"],
+          "not_yet_known": ["Late corporate demand", "Final no-show rate", "Day-of disruption"],
+          "model": {"target": "Remaining demand to come per fare level", "technique": "Pickup model plus probabilistic correction", "score": "Remaining demand distribution per fare level"},
+          "gate": {"question": "Pickup tracking the forecast?", "pass": "Keep bid prices", "fail": "Re-optimise, raise protection"},
+          "writes_back": ["RM system: bid prices per leg", "PSS inventory: booking limits per class"]
+        },
+        {
+          "id": "s3",
+          "milestone": "Close-in",
+          "horizon": "T-7d to T-1d",
+          "window_min": [-10080, -1440],
+          "actor": "Revenue analyst",
+          "event": "Close-in demand check and spill estimate",
+          "systems": ["RM system", "PSS inventory"],
+          "data_in": ["Close-in bookings", "Group and corporate releases", "Inbound connection loads"],
+          "features_known": ["Bookings on hand", "Group seats released", "Connecting demand from inbound flights", "Recent spill (closed classes)"],
+          "not_yet_known": ["Who will show up", "Gate misconnects"],
+          "model": {"target": "Close-in demand and spill per fare level", "technique": "Short-horizon forecast", "score": "Expected spill and late high-fare demand"},
+          "gate": {"question": "Late high-fare demand left?", "pass": "Hold seats for it", "fail": "Release seats to lower classes"},
+          "writes_back": ["PSS inventory: class availability"]
+        },
+        {
+          "id": "s4",
+          "milestone": "Post departure",
+          "horizon": "T+1d to T+30d",
+          "window_min": [1440, 43200],
+          "actor": "RM data scientist",
+          "event": "Forecast accuracy review and retrain",
+          "systems": ["Data lakehouse", "Model registry"],
+          "data_in": ["Final flown and spill counts", "Forecast vs actual"],
+          "features_known": ["Actual demand per fare level", "Forecast error by market"],
+          "not_yet_known": [],
+          "model": null,
+          "gate": {"question": "Error inside agreed band?", "pass": "Keep model version", "fail": "Drift alert, retrain"},
+          "writes_back": ["Model registry: accuracy metrics per market"]
+        }
+      ],
+      "human_in_loop": "Analysts override for events the model cannot know (a new route launch, a concert) and every override is logged.",
+      "fallback": "RM system runs on its own vendor forecast or last approved forecast; bid prices freeze at yesterday's values.",
+      "kpis": [
+        {"name": "RASK", "example": "+1 to 2% on forecast markets (illustrative)"},
+        {"name": "Load factor", "example": "82% (illustrative)"},
+        {"name": "Forecast error (WMAPE)", "example": "18% at T-30d (illustrative)"}
+      ],
+      "wrong_decision": {
+        "false_positive": "Over-forecast: seats protected for demand that never comes, flight departs with empty high-fare seats.",
+        "false_negative": "Under-forecast: cheap seats sold early, late business travellers spill to a competitor.",
+        "costlier": "false_negative",
+        "threshold_rule": "On peak flights bias protection upward; spilled high-fare demand costs more than one empty seat."
+      },
+      "guardrails": ["No coordination signals with competitors (competition law)", "Overrides logged with reason"],
+      "links_to": ["05-uc2", "05-uc3", "05-uc5"]
+    },
+    {
+      "id": "05-uc2",
+      "uc": "UC2",
+      "name": "Continuous and dynamic pricing",
+      "anchor": "departure",
+      "maturity": "Emerging",
+      "wave": 2,
+      "risk_tier": 3,
+      "workload": null,
+      "summary": "Price each request between fare steps from willingness-to-pay instead of a fixed ladder of fare classes.",
+      "trigger": "A shopping request reaches the offer engine (direct or NDC channel).",
+      "decision_owner": "Pricing manager",
+      "actors": [
+        "Pricing manager: sets price rules, floors and ceilings",
+        "Revenue analyst: watches yield and conversion by market",
+        "Compliance officer: reviews personalisation rules"
+      ],
+      "systems": ["Offer engine", "RM system", "Booking channels (web, app, NDC)"],
+      "technique": "Willingness-to-pay model plus price optimisation inside rule-based floors and ceilings.",
+      "stages": [
+        {
+          "id": "s1",
+          "milestone": "Price rules set",
+          "horizon": "Season, T-330d",
+          "window_min": [-475200, -259200],
+          "actor": "Pricing manager",
+          "event": "Approve floors, ceilings and explainable rules",
+          "systems": ["Offer engine"],
+          "data_in": ["Fare structure", "Market positioning"],
+          "features_known": ["Fare families and conditions", "Market floor and ceiling"],
+          "not_yet_known": ["Live demand", "Competitor moves"],
+          "model": null,
+          "gate": {"question": "Rules explainable and legal?", "pass": "Activate rule set", "fail": "Back to compliance review"},
+          "writes_back": ["Offer engine: price rule set version"]
+        },
+        {
+          "id": "s2",
+          "milestone": "Shopping request",
+          "horizon": "T-330d to T-1d",
+          "window_min": [-475200, -1440],
+          "actor": "Offer engine (automatic)",
+          "event": "Score willingness-to-pay for this request",
+          "systems": ["Offer engine", "RM system"],
+          "data_in": ["Request context (route, dates, channel)", "Bid price from RM", "Competitor fares"],
+          "features_known": ["Days to departure", "Trip length and Saturday stay", "Channel and point of sale", "Bid price for the leg", "Competitor lowest fare"],
+          "not_yet_known": ["Whether this shopper books", "Shopper identity (unless signed in and consented)"],
+          "model": {"target": "Probability of booking at each price point", "technique": "Willingness-to-pay model + price optimiser", "score": "Price that maximises expected revenue above bid price"},
+          "gate": {"question": "Price inside floor and ceiling?", "pass": "Return the offer", "fail": "Clip to the rule limit"},
+          "writes_back": ["Booking channel: offer with price", "Offer log: price and reason"]
+        },
+        {
+          "id": "s3",
+          "milestone": "Daily review",
+          "horizon": "Every day",
+          "window_min": [-475200, -1440],
+          "actor": "Revenue analyst",
+          "event": "Yield and conversion review by market",
+          "systems": ["RM system", "BI dashboards"],
+          "data_in": ["Offers shown and taken", "Revenue per market"],
+          "features_known": ["Conversion by price band", "Yield vs control group"],
+          "not_yet_known": ["Final flight revenue"],
+          "model": null,
+          "gate": {"question": "Beats the fixed-ladder control?", "pass": "Widen the test", "fail": "Roll market back to ladder"},
+          "writes_back": ["Offer engine: market on or off"]
+        }
+      ],
+      "human_in_loop": "Pricing manager approves every rule set; analysts can switch a market back to the fixed ladder in one step.",
+      "fallback": "Fixed fare ladder (filed fares) with RM booking limits.",
+      "kpis": [
+        {"name": "Yield", "example": "+1.5% vs control markets (illustrative)"},
+        {"name": "Conversion", "example": "3.1% look-to-book (illustrative)"},
+        {"name": "Price complaints", "example": "No rise vs control (illustrative)"}
+      ],
+      "wrong_decision": {
+        "false_positive": "Price too high: shopper leaves, seat may fly empty or sell lower later.",
+        "false_negative": "Price too low: revenue left on the table, may train shoppers to wait.",
+        "costlier": "balanced",
+        "threshold_rule": "Never price below the RM bid price; test against a control group before widening."
+      },
+      "guardrails": ["Explainable price rules", "GDPR profiling rules for EU customers", "No pricing on protected attributes"],
+      "links_to": ["05-uc1", "11-uc1"]
+    },
+    {
+      "id": "05-uc3",
+      "uc": "UC3",
+      "name": "No-show and overbooking model",
+      "anchor": "departure",
+      "maturity": "Proven",
+      "wave": 1,
+      "risk_tier": 4,
+      "workload": "noshow",
+      "summary": "Three horizons, three targets: flight-level show-ups for overbooking, checked-in no-show for upgrades and standby, and gate misconnect for offloads.",
+      "trigger": "Nightly RM batch from booking open; re-scored at check-in open and again from T-60m as passengers scan through the airport.",
+      "decision_owner": "Revenue analyst (overbooking level); gate supervisor (on the day)",
+      "actors": [
+        "Revenue analyst: sets the authorised level (AU) above capacity",
+        "Check-in and upgrade desk: runs upgrades and the standby list",
+        "Gate supervisor: decides offloads, volunteers and denied boarding",
+        "Catering planner: uses the same show-up forecast for meal counts"
+      ],
+      "systems": ["PSS reservations and inventory", "DCS (departure control)", "BRS (baggage reconciliation)"],
+      "technique": "Classification per passenger name record (PNR), rolled up to a flight-level show-up distribution; a separate model per horizon.",
+      "stages": [
+        {
+          "id": "s1",
+          "milestone": "Booking and RM",
+          "horizon": "T-330d to T-1d",
+          "window_min": [-475200, -1440],
+          "actor": "Revenue analyst",
+          "event": "Set overbooking level for the flight",
+          "systems": ["PSS inventory", "RM system"],
+          "data_in": ["PNRs and ticket status", "Historical no-shows by route", "Group and corporate bookings"],
+          "features_known": ["Fare class and refundability", "Days between booking and departure", "Group or corporate booking", "Connecting itinerary or point to point", "Route and season no-show history", "Frequent flyer tier (not nationality)"],
+          "not_yet_known": ["Check-in status", "Bag drop", "Inbound flight delay", "Security and lounge scans"],
+          "model": {"target": "Number of booked passengers who show up (flight level)", "technique": "PNR classifier rolled up to a distribution", "score": "Expected no-shows with P90, for example 16 pax (8.5%)"},
+          "gate": {"question": "Booked within authorised level?", "pass": "Ticket and keep selling", "fail": "Close class, waitlist"},
+          "writes_back": ["PSS inventory: authorised level (AU) per cabin", "Catering: early meal count estimate"]
+        },
+        {
+          "id": "s2",
+          "milestone": "Check-in and bag",
+          "horizon": "T-24h to T-3h",
+          "window_min": [-1440, -180],
+          "actor": "Upgrade and standby desk",
+          "event": "Re-score once check-in opens",
+          "systems": ["DCS", "PSS reservations"],
+          "data_in": ["Online check-in events", "Seat selection", "Bag declared or dropped", "APIS data complete"],
+          "features_known": ["Checked in or not", "Seat chosen", "Bags declared", "APIS complete", "Inbound flight status (scheduled)", "Everything from stage 1"],
+          "not_yet_known": ["Security pass", "Lounge entry", "Inbound actual arrival"],
+          "model": {"target": "Checked-in passenger fails to board (per PNR)", "technique": "Gradient-boosted classifier, check-in features", "score": "Projected shows vs seats per cabin"},
+          "gate": {"question": "Projected shows above seats?", "pass": "Clear upgrades and standby", "fail": "Start volunteer offers early"},
+          "writes_back": ["DCS: upgrade and standby priority list", "DCS: volunteer offer flag"]
+        },
+        {
+          "id": "s3",
+          "milestone": "Gate and standby",
+          "horizon": "T-60m to T-15m",
+          "window_min": [-60, -15],
+          "actor": "Gate supervisor",
+          "event": "Predict who will not reach the gate",
+          "systems": ["DCS gate", "BRS", "AODB"],
+          "data_in": ["Security and lounge scans", "Inbound flight actual arrival", "Gate distance and walk time"],
+          "features_known": ["Through security or not", "Minutes since last scan", "Connection buffer vs minimum connect time", "Walk time to gate", "Bag already loaded"],
+          "not_yet_known": ["Door closure time", "Final boarded count"],
+          "model": {"target": "Passenger misses gate close (misconnect or late)", "technique": "Short-horizon classifier on scan events", "score": "Probability of not boarding, per passenger"},
+          "gate": {"question": "Passenger boarded or reachable?", "pass": "Board, hold seat", "fail": "Offload, pull bag, clear standby"},
+          "writes_back": ["DCS: offload and standby seat release", "BRS: bag pull instruction"]
+        },
+        {
+          "id": "s4",
+          "milestone": "After departure",
+          "horizon": "T+1d to T+30d",
+          "window_min": [1440, 43200],
+          "actor": "RM data scientist",
+          "event": "Compare predicted and actual show-ups",
+          "systems": ["Data lakehouse", "Model registry"],
+          "data_in": ["Final flown list", "Denied boarding and offload log"],
+          "features_known": ["Actual show-ups per flight", "Denied boarding events and cost"],
+          "not_yet_known": [],
+          "model": null,
+          "gate": {"question": "Calibration inside band?", "pass": "Keep model version", "fail": "Drift alert, retrain"},
+          "writes_back": ["Model registry: calibration by route and horizon"]
+        }
+      ],
+      "human_in_loop": "Analyst approves AU on sensitive flights; gate supervisor alone decides offloads and denied boarding, the model only ranks.",
+      "fallback": "Route-level historical no-show rate with a conservative cap on AU; gate staff use the standard boarding cut-off.",
+      "kpis": [
+        {"name": "Spoilage (empty seats)", "example": "1.2% of seats (illustrative)"},
+        {"name": "Denied boardings", "example": "Under 1 per 10,000 pax (illustrative)"},
+        {"name": "Compensation cost", "example": "EU261 and own policy (illustrative)"}
+      ],
+      "wrong_decision": {
+        "false_positive": "Predict a no-show who then shows: overbooked, denied boarding, compensation and a lost customer.",
+        "false_negative": "Predict a show who then no-shows: empty seat flies (spoilage).",
+        "costlier": "false_positive",
+        "threshold_rule": "Set AU on the P90 show-up, not the mean: one denied boarding costs several empty seats."
+      },
+      "guardrails": ["No protected attributes or proxies such as nationality", "Denied boarding follows the published priority rules"],
+      "links_to": ["04-uc1", "06-uc1", "02-uc3", "05-uc1"]
+    },
+    {
+      "id": "05-uc4",
+      "uc": "UC4",
+      "name": "Ancillary offer and bundle personalisation",
+      "anchor": "departure",
+      "maturity": "Proven",
+      "wave": 1,
+      "risk_tier": 3,
+      "workload": null,
+      "summary": "Pick which seat, bag, lounge or upgrade offer to show at each touchpoint, and learn from what is taken.",
+      "trigger": "A passenger reaches an offer touchpoint: booking path, manage booking, check-in or pre-departure email.",
+      "decision_owner": "Ancillary revenue manager",
+      "actors": [
+        "Ancillary revenue manager: sets offer catalogue and guardrails",
+        "Privacy officer: checks consent rules",
+        "Marketing: owns the message and channel"
+      ],
+      "systems": ["Merchandising platform", "PSS reservations", "Customer data platform"],
+      "technique": "Propensity models plus a contextual bandit that chooses which offer to show.",
+      "stages": [
+        {
+          "id": "s1",
+          "milestone": "Booking path",
+          "horizon": "T-330d to T-7d",
+          "window_min": [-475200, -10080],
+          "actor": "Merchandising platform",
+          "event": "Choose bundle and seat offer at booking",
+          "systems": ["Merchandising platform", "Offer engine"],
+          "data_in": ["Booking context", "Loyalty tier", "Consent flags"],
+          "features_known": ["Trip type and length", "Party size and children", "Fare family chosen", "Loyalty tier", "Past purchases (if consented)"],
+          "not_yet_known": ["Seat map fill at departure", "Bags actually carried"],
+          "model": {"target": "Offer accepted at this touchpoint", "technique": "Contextual bandit", "score": "Ranked offers with expected margin"},
+          "gate": {"question": "Consent and margin rules met?", "pass": "Show top-ranked offer", "fail": "Show default offer"},
+          "writes_back": ["PSS: purchased ancillaries (EMD)", "Offer log: shown and taken"]
+        },
+        {
+          "id": "s2",
+          "milestone": "Check-in",
+          "horizon": "T-24h to T-3h",
+          "window_min": [-1440, -180],
+          "actor": "Merchandising platform",
+          "event": "Upgrade and extra-bag offer at check-in",
+          "systems": ["DCS", "Merchandising platform"],
+          "data_in": ["Cabin load", "Upgrade list", "Bags declared"],
+          "features_known": ["Seats left in upper cabin", "Bags declared vs allowance", "Earlier offers declined"],
+          "not_yet_known": ["Gate upgrades for operational reasons"],
+          "model": {"target": "Paid upgrade or bag accepted", "technique": "Propensity model", "score": "Offer price and probability"},
+          "gate": {"question": "Upper cabin seats free?", "pass": "Offer paid upgrade", "fail": "Offer seat or bag only"},
+          "writes_back": ["DCS: upgrade inventory used"]
+        },
+        {
+          "id": "s3",
+          "milestone": "Learning loop",
+          "horizon": "Every week",
+          "window_min": [1440, 43200],
+          "actor": "Data scientist",
+          "event": "Measure uplift against holdout",
+          "systems": ["Data lakehouse"],
+          "data_in": ["Offers shown and taken", "Holdout group results"],
+          "features_known": ["Attach rate by offer", "Margin per passenger"],
+          "not_yet_known": [],
+          "model": null,
+          "gate": {"question": "Uplift over holdout?", "pass": "Keep policy", "fail": "Reset bandit, review offers"},
+          "writes_back": ["Merchandising platform: offer policy"]
+        }
+      ],
+      "human_in_loop": "Ancillary manager approves the offer catalogue and price ranges; the bandit only chooses among approved offers.",
+      "fallback": "Static offer order per touchpoint.",
+      "kpis": [
+        {"name": "Ancillary revenue per pax", "example": "+6% vs holdout (illustrative)"},
+        {"name": "Attach rate", "example": "22% seats, 9% bags (illustrative)"}
+      ],
+      "wrong_decision": {
+        "false_positive": "Offer shown that annoys: lower conversion of the main fare, offer fatigue.",
+        "false_negative": "Best offer not shown: lost margin.",
+        "costlier": "balanced",
+        "threshold_rule": "Cap offers per journey; never let an ancillary offer block booking completion."
+      },
+      "guardrails": ["Consent for personalisation, EU passengers above all", "Same price for the same offer context"],
+      "links_to": ["11-uc1", "12-uc2"]
+    },
+    {
+      "id": "05-uc5",
+      "uc": "UC5",
+      "name": "Network and schedule planning simulation",
+      "anchor": "departure",
+      "maturity": "Proven",
+      "wave": 2,
+      "risk_tier": 4,
+      "workload": null,
+      "summary": "Simulate routes, frequencies and timings before a season to pick the schedule with the best profit inside fleet, slot and traffic-right limits.",
+      "trigger": "Season planning cycle (twice a year) or a new route proposal.",
+      "decision_owner": "Head of network planning",
+      "actors": [
+        "Network planner: builds scenarios",
+        "Fleet planner: confirms aircraft availability",
+        "Commercial director: approves the schedule",
+        "Slot coordinator: confirms airport slots"
+      ],
+      "systems": ["Network planning suite", "Fleet plan", "Slot coordination portal"],
+      "technique": "Market-size and passenger-choice (QSI or logit) models, then schedule optimisation and scenario simulation.",
+      "stages": [
+        {
+          "id": "s1",
+          "milestone": "Scenario build",
+          "horizon": "T-18m to T-12m",
+          "window_min": [-788400, -525600],
+          "actor": "Network planner",
+          "event": "Build route and frequency scenarios",
+          "systems": ["Network planning suite"],
+          "data_in": ["Market demand data (MIDT or similar)", "Competitor schedules", "Fleet plan", "Traffic rights"],
+          "features_known": ["O&D market size", "Competitor frequency and timing", "Connecting bank structure at the hub", "Aircraft available by type"],
+          "not_yet_known": ["Slots granted", "Competitor reaction", "Fuel price"],
+          "model": {"target": "Passenger share and route profit per scenario", "technique": "Passenger-choice model + schedule optimiser", "score": "Profit and spill per scenario"},
+          "gate": {"question": "Scenario beats current plan?", "pass": "Request slots", "fail": "Drop or rework scenario"},
+          "writes_back": ["Planning suite: candidate schedule"]
+        },
+        {
+          "id": "s2",
+          "milestone": "Slots and approval",
+          "horizon": "T-12m to T-6m",
+          "window_min": [-525600, -259200],
+          "actor": "Commercial director",
+          "event": "Approve schedule once slots are known",
+          "systems": ["Slot coordination portal", "Network planning suite"],
+          "data_in": ["Slot allocations", "Updated fuel and cost assumptions"],
+          "features_known": ["Slots granted vs requested", "Updated route profit"],
+          "not_yet_known": ["Actual demand", "Disruption on the new timings"],
+          "model": {"target": "Route profit with granted slots", "technique": "Re-run simulation", "score": "Profit range per route"},
+          "gate": {"question": "Profit within risk appetite?", "pass": "Publish schedule", "fail": "Adjust timing or frequency"},
+          "writes_back": ["PSS: published schedule", "RM system: new flights to forecast"]
+        },
+        {
+          "id": "s3",
+          "milestone": "Season review",
+          "horizon": "Season end",
+          "window_min": [43200, 259200],
+          "actor": "Network planner",
+          "event": "Compare simulated and actual route results",
+          "systems": ["Data lakehouse"],
+          "data_in": ["Actual route revenue and cost"],
+          "features_known": ["Route profit vs plan", "Share vs simulated share"],
+          "not_yet_known": [],
+          "model": null,
+          "gate": {"question": "Choice model still calibrated?", "pass": "Keep model", "fail": "Recalibrate choice model"},
+          "writes_back": ["Planning suite: calibration"]
+        }
+      ],
+      "human_in_loop": "Every schedule is approved by the commercial director; the simulation only ranks scenarios.",
+      "fallback": "Roll the current season forward with manual adjustments.",
+      "kpis": [
+        {"name": "Route profit", "example": "Top-quartile routes +4% (illustrative)"},
+        {"name": "Aircraft utilisation", "example": "13.5 block hours a day (illustrative)"}
+      ],
+      "wrong_decision": {
+        "false_positive": "Launch a route the model liked that loses money: a season of losses and an exit cost.",
+        "false_negative": "Skip a route that would have worked: a competitor takes the market.",
+        "costlier": "false_positive",
+        "threshold_rule": "New routes need profit above the threshold under the pessimistic demand case."
+      },
+      "guardrails": ["Traffic rights and slot rules are hard constraints", "No coordination with competitors"],
+      "links_to": ["05-uc1", "09-uc1"]
+    }
+  ]
+}

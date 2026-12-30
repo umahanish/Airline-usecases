@@ -67,6 +67,8 @@ flowchart TD
 
 ## The five use cases
 
+**End-to-end flows** (trigger, horizons, model, decision gate, write-back, cost of a wrong decision): [UC1](../flows/use-cases/07-uc1-payment-fraud-detection.md) · [UC2](../flows/use-cases/07-uc2-revenue-accounting-reconciliation-and-anomaly-detection.md) · [UC3](../flows/use-cases/07-uc3-fuel-price-and-cost-forecasting-for-hedging.md) · [UC4](../flows/use-cases/07-uc4-invoice-processing-and-accounts-payable.md) · [UC5](../flows/use-cases/07-uc5-finance-copilot-for-close-and-variance-commentary.md) · [interactive explorer](../flows/index.html#07-uc1)
+
 ### UC1. Payment fraud detection
 
 - **Problem and KPI:** stolen cards on last-minute tickets. Moves chargeback rate and false declines.

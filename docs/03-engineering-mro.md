@@ -69,6 +69,8 @@ flowchart TD
 
 ## The five use cases
 
+**End-to-end flows** (trigger, horizons, model, decision gate, write-back, cost of a wrong decision): [UC1](../flows/use-cases/03-uc1-predictive-maintenance-on-aircraft-systems.md) · [UC2](../flows/use-cases/03-uc2-spare-parts-demand-forecasting.md) · [UC3](../flows/use-cases/03-uc3-technical-log-and-defect-text-mining.md) · [UC4](../flows/use-cases/03-uc4-engineer-troubleshooting-assistant-genai.md) · [UC5](../flows/use-cases/03-uc5-visual-inspection-drones-and-borescope-images.md) · [interactive explorer](../flows/index.html#03-uc1)
+
 ### UC1. Predictive maintenance on aircraft systems
 
 - **Problem and KPI:** unscheduled removals and AOG. Moves technical delays, AOG hours, dispatch reliability.

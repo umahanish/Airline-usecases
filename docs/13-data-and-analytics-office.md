@@ -64,6 +64,8 @@ flowchart TD
 
 ## The five use cases
 
+**End-to-end flows** (trigger, horizons, model, decision gate, write-back, cost of a wrong decision): [UC1](../flows/use-cases/13-uc1-customer-360-and-identity-resolution.md) · [UC2](../flows/use-cases/13-uc2-data-quality-monitoring.md) · [UC3](../flows/use-cases/13-uc3-natural-language-analytics-text-to-sql.md) · [UC4](../flows/use-cases/13-uc4-metadata-lineage-and-catalogue-enrichment.md) · [UC5](../flows/use-cases/13-uc5-synthetic-and-privacy-preserving-data.md) · [interactive explorer](../flows/index.html#13-uc1)
+
 ### UC1. Customer 360 and identity resolution
 
 - **Problem and KPI:** the same person appears as five records across booking, loyalty and support. Moves match rate and personalisation reach.

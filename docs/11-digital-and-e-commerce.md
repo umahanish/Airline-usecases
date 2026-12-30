@@ -65,6 +65,8 @@ flowchart TD
 
 ## The five use cases
 
+**End-to-end flows** (trigger, horizons, model, decision gate, write-back, cost of a wrong decision): [UC1](../flows/use-cases/11-uc1-personalised-search-and-offer-ranking.md) · [UC2](../flows/use-cases/11-uc2-conversational-booking-genai-agent.md) · [UC3](../flows/use-cases/11-uc3-search-and-booking-anomaly-and-bot-detection.md) · [UC4](../flows/use-cases/11-uc4-digital-identity-and-biometric-boarding.md) · [UC5](../flows/use-cases/11-uc5-content-and-seo-generation.md) · [interactive explorer](../flows/index.html#11-uc1)
+
 ### UC1. Personalised search and offer ranking
 
 - **Problem and KPI:** the same flight list for everyone. Moves look-to-book conversion and revenue per session.

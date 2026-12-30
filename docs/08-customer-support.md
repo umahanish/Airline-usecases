@@ -74,6 +74,8 @@ sequenceDiagram
 
 ## The five use cases
 
+**End-to-end flows** (trigger, horizons, model, decision gate, write-back, cost of a wrong decision): [UC1](../flows/use-cases/08-uc1-virtual-agent-for-self-service-genai-with-tools.md) · [UC2](../flows/use-cases/08-uc2-agent-assist-for-human-agents.md) · [UC3](../flows/use-cases/08-uc3-complaint-and-claim-triage-eu261-and-similar.md) · [UC4](../flows/use-cases/08-uc4-voice-of-customer-analytics.md) · [UC5](../flows/use-cases/08-uc5-proactive-disruption-messaging-and-rebooking.md) · [interactive explorer](../flows/index.html#08-uc1)
+
 ### UC1. Virtual agent for self-service (GenAI with tools)
 
 - **Problem and KPI:** queues for simple requests. Moves containment rate, cost per contact, customer satisfaction (CSAT).

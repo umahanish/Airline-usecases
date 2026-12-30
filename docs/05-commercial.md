@@ -67,6 +67,8 @@ flowchart TD
 
 ## The five use cases
 
+**End-to-end flows** (trigger, horizons, model, decision gate, write-back, cost of a wrong decision): [UC1](../flows/use-cases/05-uc1-demand-forecasting-for-revenue-management.md) · [UC2](../flows/use-cases/05-uc2-continuous-and-dynamic-pricing.md) · [UC3](../flows/use-cases/05-uc3-no-show-and-overbooking-model.md) · [UC4](../flows/use-cases/05-uc4-ancillary-offer-and-bundle-personalisation.md) · [UC5](../flows/use-cases/05-uc5-network-and-schedule-planning-simulation.md) · [interactive explorer](../flows/index.html#05-uc1)
+
 ### UC1. Demand forecasting for revenue management
 
 - **Problem and KPI:** wrong seat protection for high-fare late bookers. Moves revenue per available seat km (RASK) and load factor.

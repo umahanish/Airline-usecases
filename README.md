@@ -85,6 +85,18 @@ working code: the delay, no-show, virtual agent and recovery optimiser workloads
 Docker Compose and Kubernetes files, Terraform for AWS, Azure and Google Cloud, three pipelines, and
 a setup page plus nine labs that run offline with no API key.
 
+## End-to-end flows
+
+The [flows](flows/README.md) folder draws every one of the 65 use cases end to end on one template:
+trigger, who acts and who decides, systems touched, a stage per **time horizon** with the target and
+the features known (and not yet known) at that horizon, the decision gate the score changes, what is
+written back into operational systems, the human in the loop and fallback, the KPIs, and the cost of a
+wrong decision. Each flow has a swimlane picture and a page, and [`flows/index.html`](flows/index.html)
+is an interactive explorer (turnaround sync around one aircraft, animated swimlanes, a horizon map and
+side-by-side compare) that runs from your clone with no server.
+
+![Every flight-timed AI decision on one time axis](flows/svg/horizon-map.svg)
+
 ## How to read each page
 
 Each line of business page has the same parts, so you can compare them quickly:

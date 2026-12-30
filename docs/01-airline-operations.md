@@ -72,6 +72,8 @@ flowchart TD
 
 ## The five use cases
 
+**End-to-end flows** (trigger, horizons, model, decision gate, write-back, cost of a wrong decision): [UC1](../flows/use-cases/01-uc1-delay-and-disruption-prediction.md) · [UC2](../flows/use-cases/01-uc2-disruption-recovery-optimisation.md) · [UC3](../flows/use-cases/01-uc3-flight-route-and-fuel-optimisation.md) · [UC4](../flows/use-cases/01-uc4-fuel-uplift-prediction.md) · [UC5](../flows/use-cases/01-uc5-occ-copilot-genai.md) · [interactive explorer](../flows/index.html#01-uc1)
+
 ### UC1. Delay and disruption prediction
 
 - **Problem and KPI:** late detection of knock-on delays. Moves on-time performance (OTP), delay minutes, misconnects.

@@ -75,6 +75,8 @@ flowchart TD
 
 ## The five use cases
 
+**End-to-end flows** (trigger, horizons, model, decision gate, write-back, cost of a wrong decision): [UC1](../flows/use-cases/02-uc1-turnaround-monitoring-with-computer-vision.md) · [UC2](../flows/use-cases/02-uc2-ground-staff-and-equipment-rostering.md) · [UC3](../flows/use-cases/02-uc3-baggage-mishandling-prediction.md) · [UC4](../flows/use-cases/02-uc4-passenger-flow-and-queue-forecasting.md) · [UC5](../flows/use-cases/02-uc5-load-control-and-weight-and-balance-assistant.md) · [interactive explorer](../flows/index.html#02-uc1)
+
 ### UC1. Turnaround monitoring with computer vision
 
 - **Problem and KPI:** nobody sees which turnaround task is late until the door closes late. Moves turnaround time, on-time departure, ground safety events.
