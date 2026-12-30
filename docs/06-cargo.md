@@ -67,6 +67,8 @@ flowchart TD
 
 ## The five use cases
 
+**End-to-end flows** (trigger, horizons, model, decision gate, write-back, cost of a wrong decision): [UC1](../flows/use-cases/06-uc1-cargo-capacity-and-demand-forecasting.md) · [UC2](../flows/use-cases/06-uc2-cargo-dynamic-pricing-and-spot-quotes.md) · [UC3](../flows/use-cases/06-uc3-document-and-declaration-extraction.md) · [UC4](../flows/use-cases/06-uc4-dangerous-goods-and-special-cargo-checks.md) · [UC5](../flows/use-cases/06-uc5-uld-build-up-optimisation.md) · [interactive explorer](../flows/index.html#06-uc1)
+
 ### UC1. Cargo capacity and demand forecasting
 
 - **Problem and KPI:** belly space unknown until passengers and bags are loaded. Moves cargo load factor and offloads.

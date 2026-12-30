@@ -68,6 +68,8 @@ flowchart TD
 
 ## The five use cases
 
+**End-to-end flows** (trigger, horizons, model, decision gate, write-back, cost of a wrong decision): [UC1](../flows/use-cases/09-uc1-pairing-and-rostering-optimisation.md) · [UC2](../flows/use-cases/09-uc2-crew-recovery-on-the-day-of-operations.md) · [UC3](../flows/use-cases/09-uc3-standby-and-reserve-crew-sizing.md) · [UC4](../flows/use-cases/09-uc4-fatigue-risk-modelling.md) · [UC5](../flows/use-cases/09-uc5-crew-self-service-assistant-genai.md) · [interactive explorer](../flows/index.html#09-uc1)
+
 ### UC1. Pairing and rostering optimisation
 
 - **Problem and KPI:** crew cost and productivity. Moves block hours per crew member, hotel nights, deadheads.

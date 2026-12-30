@@ -1,0 +1,36 @@
+# Checks the end-to-end flows on every pull request that touches them: the data rules, that every
+# generated page, SVG and the explorer's data file is up to date, and that the explorer runs.
+# No cloud, no API key, no cost.
+name: flows-checks
+on:
+  pull_request:
+    paths: ["flows/**", "docs/**", ".github/workflows/flows-checks.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  flows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.12"}
+      - name: Validate the flow data
+        run: python3 flows/tools/flow_schema.py
+      - name: Generated files are up to date
+        run: python3 flows/tools/build_flows.py --check
+      - name: Every SVG is well-formed XML
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys, xml.etree.ElementTree as ET
+          bad = 0
+          for p in sorted(pathlib.Path("flows/svg").glob("*.svg")):
+              try:
+                  ET.parse(p)
+              except ET.ParseError as exc:
+                  print("BAD", p, exc)
+                  bad += 1
+          sys.exit(1 if bad else 0)
+          PY
+      - name: The explorer script parses
+        run: node --check flows/app/app.js && node --check flows/app/flows-data.js

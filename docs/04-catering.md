@@ -68,6 +68,8 @@ flowchart TD
 
 ## The five use cases
 
+**End-to-end flows** (trigger, horizons, model, decision gate, write-back, cost of a wrong decision): [UC1](../flows/use-cases/04-uc1-meal-quantity-forecasting.md) · [UC2](../flows/use-cases/04-uc2-meal-choice-prediction.md) · [UC3](../flows/use-cases/04-uc3-pre-order-and-personalised-menu.md) · [UC4](../flows/use-cases/04-uc4-kitchen-production-and-procurement-planning.md) · [UC5](../flows/use-cases/04-uc5-waste-measurement-with-computer-vision.md) · [interactive explorer](../flows/index.html#04-uc1)
+
 ### UC1. Meal quantity forecasting
 
 - **Problem and KPI:** meals loaded for passengers who never show. Moves food waste, cost per passenger, “no choice left” complaints.

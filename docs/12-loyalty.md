@@ -67,6 +67,8 @@ flowchart TD
 
 ## The five use cases
 
+**End-to-end flows** (trigger, horizons, model, decision gate, write-back, cost of a wrong decision): [UC1](../flows/use-cases/12-uc1-member-churn-and-tier-drop-prediction.md) · [UC2](../flows/use-cases/12-uc2-next-best-offer-for-earn-and-burn.md) · [UC3](../flows/use-cases/12-uc3-breakage-and-liability-forecasting.md) · [UC4](../flows/use-cases/12-uc4-loyalty-fraud-and-account-takeover.md) · [UC5](../flows/use-cases/12-uc5-service-recovery-after-disruption.md) · [interactive explorer](../flows/index.html#12-uc1)
+
 ### UC1. Member churn and tier-drop prediction
 
 - **Problem and KPI:** frequent flyers quietly move to a rival. Moves retention of top tiers and revenue per member.

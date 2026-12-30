@@ -78,6 +78,8 @@ flowchart TD
 
 ## The five use cases
 
+**End-to-end flows** (trigger, horizons, model, decision gate, write-back, cost of a wrong decision): [UC1](../flows/use-cases/10-uc1-safety-report-analytics.md) · [UC2](../flows/use-cases/10-uc2-contract-review-and-obligation-tracking.md) · [UC3](../flows/use-cases/10-uc3-spend-analytics-and-supplier-risk.md) · [UC4](../flows/use-cases/10-uc4-hr-knowledge-assistant-and-policy-search.md) · [UC5](../flows/use-cases/10-uc5-recruitment-screening-and-training-analytics.md) · [interactive explorer](../flows/index.html#10-uc1)
+
 ### UC1. Safety report analytics
 
 - **Problem and KPI:** thousands of free-text safety and occurrence reports. Moves time to spot an emerging hazard.
