@@ -680,6 +680,12 @@ def main(argv: list[str]) -> int:
             print("ERROR", e)
         return 1
     files = outputs(lobs)
+    flows_root = FLOWS.resolve()
+    for path in files:
+        # Every generated path must stay inside flows/, whatever the data says.
+        if not path.resolve().is_relative_to(flows_root):
+            print(f"ERROR refusing to write outside flows/: {path}")
+            return 1
     stale = []
     for path, content in files.items():
         current = path.read_text(encoding="utf-8") if path.exists() else None

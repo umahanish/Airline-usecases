@@ -1,7 +1,7 @@
 """Rules for the flow data files in flows/data/. Used by build_flows.py and runnable on its own.
 
     python3 flows/tools/flow_schema.py            # validate every data file
-    python3 flows/tools/flow_schema.py FILE...    # validate some files
+    python3 flows/tools/flow_schema.py NAME...    # validate some files, by file name in flows/data
 """
 
 from __future__ import annotations
@@ -198,8 +198,17 @@ def load_all(paths: list[Path] | None = None) -> tuple[list[dict], list[str]]:
 
 
 def main(argv: list[str]) -> int:
-    paths = [Path(a) for a in argv] or None
-    lobs, errors = load_all(paths)
+    # Only files that already sit in flows/data can be chosen, by name, so no argument can point
+    # the check at a path elsewhere on disk.
+    known = {p.name: p for p in DATA_DIR.glob("*.json")}
+    paths = []
+    for arg in argv:
+        name = Path(arg).name
+        if name not in known:
+            print(f"ERROR {name}: not a data file in flows/data")
+            return 1
+        paths.append(known[name])
+    lobs, errors = load_all(paths or None)
     for e in errors:
         print("ERROR", e)
     count = sum(len(d.get("use_cases", [])) for d in lobs)
