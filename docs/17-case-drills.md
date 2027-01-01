@@ -1,6 +1,6 @@
 # 17. Weekly case drill scenarios
 
-[← Value vs feasibility](16-value-vs-feasibility.md) · [Index](../README.md)
+[← Value vs feasibility](16-value-vs-feasibility.md) · [Index](../README.md) · [Drill refresher →](18-drill-refresher.md)
 
 Eight drills, one per week, each built from this guide and each aimed at one gap from your skills check. For every drill you give a 10-minute spoken answer, then I review it like a hiring panel.
 
@@ -78,4 +78,4 @@ Five minutes to the executive committee for a Wave 1 budget: the problem, the mo
 *Gap exercised:* executive pitching with numbers and a clear ask.
 
 ---
-[← Value vs feasibility](16-value-vs-feasibility.md) · [Index](../README.md)
+[← Value vs feasibility](16-value-vs-feasibility.md) · [Index](../README.md) · [Drill refresher →](18-drill-refresher.md)

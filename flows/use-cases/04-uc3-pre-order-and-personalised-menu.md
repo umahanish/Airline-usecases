@@ -98,7 +98,7 @@ Each horizon predicts something different with what is known at that moment. Tra
 
 ## Guard rails
 
-- Dietary choices are sensitive under PDPPL and GDPR: consent first
+- Dietary data is sensitive: consent, and a PDPPL Art. 16 permit
 - Minimal retention of past choices
 - Special meals stay rule-based
 

@@ -89,7 +89,7 @@ Each horizon predicts something different with what is known at that moment. Tra
 ## Guard rails
 
 - Call recording consent before transcription
-- No emotion scoring of agents (EU AI Act)
+- No emotion scoring of agents (EU AI Act ban at work since Feb 2025)
 - No individual agent ranking from the model
 - Transcript retention limits under PDPPL and GDPR
 

@@ -326,7 +326,7 @@
         "costlier": "false_positive",
         "threshold_rule": "Rank only on consented past choices; never infer diet, religion or health, and fall back to standard order when unsure."
       },
-      "guardrails": ["Dietary choices are sensitive under PDPPL and GDPR: consent first", "Minimal retention of past choices", "Special meals stay rule-based"],
+      "guardrails": ["Dietary data is sensitive: consent, and a PDPPL Art. 16 permit", "Minimal retention of past choices", "Special meals stay rule-based"],
       "links_to": ["04-uc2", "11-uc1", "12-uc2", "12-uc5"]
     },
     {

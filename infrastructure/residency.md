@@ -3,10 +3,12 @@
 [Infrastructure](README.md) · [Architecture](architecture.md) · [Cloud map](cloud-map.md) · [Sizing](sizing-and-cost.md) · [Labs](labs/README.md)
 
 Qatar's Personal Data Privacy Protection Law (PDPPL, Law No. 13 of 2016) applies to personal data
-of passengers and staff, and GDPR applies to EU passengers and EU flights (the [use case map's
-regulation notes](../README.md#about-the-six-lines-and-markings) give the sources). This page is an
-architect's checklist, not legal advice: I read a summary of the PDPPL, not its official text, so the
-privacy officer and legal team decide what may leave the country and on what basis.
+of passengers and staff, and GDPR applies to people while they are in the EU and to processing by
+EU offices (the [use case map's regulation notes](../README.md#about-the-six-lines-and-markings) give
+the articles and sources). PDPPL Art. 15 bars a controller from restricting cross-border flows unless
+the processing breaks the law or could cause serious damage, so residency limits come from other
+policies and contracts. This page is an architect's checklist, not legal advice: the privacy officer
+and legal team decide what may leave the country and on what basis.
 
 ## Region choice per cloud
 
@@ -53,7 +55,7 @@ default design keeps that safe enough for a first wave, and the ADR says when it
 
 ```text
 Title:     Model endpoint for the virtual agent (Tier 3)
-Context:   Customer questions may contain personal data. PDPPL applies; GDPR for EU passengers.
+Context:   Customer questions may contain personal data. PDPPL applies; GDPR for people in the EU.
 Options:   (a) Claude via <cloud> with redaction  (b) in-country Foundry model  (c) self-hosted model in-region
 Decision:  ...
 Data sent: question text after redaction, policy sections. Not sent: booking records, contact details.

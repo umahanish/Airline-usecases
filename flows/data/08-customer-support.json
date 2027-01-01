@@ -201,7 +201,7 @@
         "costlier": "false_positive",
         "threshold_rule": "Show a suggestion only with a current article citation; hide it below the confidence floor rather than guess."
       },
-      "guardrails": ["Call recording consent before transcription", "No emotion scoring of agents (EU AI Act)", "No individual agent ranking from the model", "Transcript retention limits under PDPPL and GDPR"],
+      "guardrails": ["Call recording consent before transcription", "No emotion scoring of agents (EU AI Act ban at work since Feb 2025)", "No individual agent ranking from the model", "Transcript retention limits under PDPPL and GDPR"],
       "links_to": ["08-uc1", "08-uc4"]
     },
     {
