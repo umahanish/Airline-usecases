@@ -4577,7 +4577,7 @@ window.FLOW_DATA = {
       "threshold_rule": "Rank only on consented past choices; never infer diet, religion or health, and fall back to standard order when unsure."
      },
      "guardrails": [
-      "Dietary choices are sensitive under PDPPL and GDPR: consent first",
+      "Dietary data is sensitive: consent, and a PDPPL Art. 16 permit",
       "Minimal retention of past choices",
       "Special meals stay rule-based"
      ],
@@ -8915,7 +8915,7 @@ window.FLOW_DATA = {
      },
      "guardrails": [
       "Call recording consent before transcription",
-      "No emotion scoring of agents (EU AI Act)",
+      "No emotion scoring of agents (EU AI Act ban at work since Feb 2025)",
       "No individual agent ranking from the model",
       "Transcript retention limits under PDPPL and GDPR"
      ],

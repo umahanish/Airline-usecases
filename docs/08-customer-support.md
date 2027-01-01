@@ -91,7 +91,7 @@ sequenceDiagram
 - **Technique:** live transcription, intent detection, suggested answers and an after-call summary.
 - **Data:** call audio, chat logs, knowledge base, booking context.
 - **Build vs buy:** often bought with the contact-centre platform.
-- **Risk and rules:** call recording consent; do not score individual agents’ emotions (emotion recognition at work is restricted under the EU AI Act).
+- **Risk and rules:** call recording consent; do not score individual agents’ emotions (emotion recognition at work is prohibited under the EU AI Act since 2 February 2025, except for medical or safety reasons).
 - **Maturity / priority:** Proven. Wave 1.
 
 ### UC3. Complaint and claim triage (EU261 and similar)

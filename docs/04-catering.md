@@ -94,7 +94,7 @@ flowchart TD
 - **Technique:** recommender on past choices plus digital pre-order.
 - **Data:** pre-order history, loyalty profile, menu catalogue.
 - **Build vs buy:** build inside the digital channel.
-- **Risk and rules:** dietary choices can reveal religion or health, which is sensitive data under PDPPL and GDPR. Consent and minimal retention.
+- **Risk and rules:** dietary choices can reveal religion or health, which is sensitive data under PDPPL and GDPR. Consent, minimal retention, and a permit from the regulator under PDPPL Art. 16.
 - **Maturity / priority:** Emerging. Wave 2.
 
 ### UC4. Kitchen production and procurement planning
